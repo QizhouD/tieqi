@@ -188,27 +188,29 @@ TEST_CASE("the vanguard waits, then advances by bounds with guns and foot taking
     CHECK(gap > 60.f);
 }
 
-TEST_CASE("companies do not march through each other") {
-    const GameData data = flatField();
+TEST_CASE("good ground behind a neighbour is left alone") {
+    GameData data = flatField();
+    // Mud that only covers a company standing just south of it, on the far side of the guns.
+    data.scenario.map.paddies = {{380.f, 490.f, 140.f, 30.f}};
     Battle battle(data.defs, data.scenario, 1);
     keep(battle, {"van_yari", "van_teppo_left", "liaodong_center"});
     Unit &yari = named(battle, "van_yari");
     Unit &guns = named(battle, "van_teppo_left");
-    named(battle, "liaodong_center").pos = {450.f, 300.f};
-    // The guns are already in range and stay there, square in front of the spears.
-    guns.pos = {450.f, 415.f};
+    named(battle, "liaodong_center").pos = {450.f, 250.f};
+    guns.pos = {450.f, 568.f};
     guns.post = guns.pos;
-    yari.pos = {450.f, 480.f};
-    yari.post = yari.pos;
-    release(battle);
-    for (int i = 0; i < 400; ++i) {
-        BattleAccess::unit(battle, battle.sceneUnit("liaodong_center").value()).men = 500.f;
-        battle.step();
-        CHECK(gapOf(yari.pos, guns.pos) > 45.f);
-        if (yari.stance == AiStance::Bound && yari.post) {
-            CHECK(distanceToSegment(guns.pos, yari.pos, *yari.post) > 45.f);
-        }
-    }
+    yari.pos = {450.f, 600.f};
+    BattleAccess::think(battle);
+    REQUIRE(yari.post.has_value());
+    CHECK(yari.post->y > guns.pos.y);
+
+    // With the guns out of the way the same spot is taken.
+    guns.pos = {700.f, 568.f};
+    guns.post = guns.pos;
+    yari.post.reset();
+    BattleAccess::think(battle);
+    REQUIRE(yari.post.has_value());
+    CHECK(yari.post->y < 568.f);
 }
 
 TEST_CASE("shaken foot falls back when no enemy is near") {
