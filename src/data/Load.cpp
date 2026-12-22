@@ -671,14 +671,15 @@ StringTable loadStrings(const std::filesystem::path &path, const StringTable *fa
     return table;
 }
 
-ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs, const StringTable &zhHant) {
+ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs, const StringTable &zhHant,
+                         std::optional<OpeningView> *openingView) {
     Reader reader{path.generic_string()};
     const Json json = readJson(path, reader);
     requireObject(json, "", reader);
     requireSchema(json, reader);
     rejectUnknown(json, "", reader,
                   {"schema", "id", "name_key", "start_clock", "map", "commander", "exit", "deployment", "groups",
-                   "flow", "ai", "result"});
+                   "flow", "ai", "result", "opening_view"});
     ScenarioDef scenario;
     scenario.id = fieldString(json, "", "id", reader);
     scenario.nameKey = fieldString(json, "", "name_key", reader);
@@ -757,6 +758,26 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
     scenario.result.decisiveRate = static_cast<float>(fieldNumber(*result, "/result", "decisive_rate", reader));
     scenario.result.decisiveEnemyBroken = fieldInt(*result, "/result", "decisive_enemy_broken", reader);
     scenario.result.minorRate = static_cast<float>(fieldNumber(*result, "/result", "minor_rate", reader));
+
+    std::optional<OpeningView> parsedView;
+    if (const Json *view = findField(json, "", "opening_view", false, reader)) {
+        requireObject(*view, "/opening_view", reader);
+        rejectUnknown(*view, "/opening_view", reader, {"zoom", "focus"});
+        OpeningView opening;
+        opening.zoom = static_cast<float>(fieldNumber(*view, "/opening_view", "zoom", reader));
+        if (!(opening.zoom >= kOpeningZoomMin && opening.zoom <= kOpeningZoomMax)) {
+            reader.fail("/opening_view/zoom", "must be between 1 and 4 (got " + numText(opening.zoom) + ")");
+        }
+        opening.focus =
+            readPoint(*findField(*view, "/opening_view", "focus", true, reader), "/opening_view/focus", reader);
+        if (!insideMap(opening.focus, scenario.map.width, scenario.map.height)) {
+            reader.fail("/opening_view/focus", "must be inside the map");
+        }
+        parsedView = opening;
+    }
+    if (openingView != nullptr) {
+        *openingView = parsedView;
+    }
     return scenario;
 }
 
@@ -765,7 +786,7 @@ GameData loadGameData(const std::filesystem::path &dataDir, const std::string &s
     data.zhHant = loadStrings(dataDir / "strings" / "zh-Hant.json");
     data.defs = loadUnits(dataDir / "units.json", &data.zhHant);
     data.config = loadConfig(dataDir / "config.json");
-    data.scenario = loadScenario(dataDir / "scenarios" / scenarioFile, data.defs, data.zhHant);
+    data.scenario = loadScenario(dataDir / "scenarios" / scenarioFile, data.defs, data.zhHant, &data.openingView);
     return data;
 }
 

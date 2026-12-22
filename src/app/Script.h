@@ -7,6 +7,8 @@
 namespace tq {
 
 // Script lines: `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`.
+// down and up hold and release a key: W A S D or the arrows pan the camera; Ctrl+A is down LControl, press A,
+// up LControl.
 // A line starting with `#` is a comment. `<seconds> resize <width> <height>` captures another window size.
 // Pointer coordinates are logical pixels. click, rclick, shiftclick, touchclick, and move take x y.
 // drag and shiftdrag take x0 y0 x1 y1. mdrag and rdrag pan the map with the middle or right button and take

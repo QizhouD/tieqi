@@ -1,4 +1,6 @@
 #include "app/CameraControl.h"
+#include "app/Keys.h"
+#include "app/OpeningView.h"
 #include "app/Orders.h"
 #include "app/Viewport.h"
 #include "core/sim/Battle.h"
@@ -6,8 +8,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <sstream>
+#include <vector>
 
 using namespace tq;
 
@@ -179,4 +183,185 @@ TEST_CASE("the near view starts at 2x and still picks units") {
     applyPointer(state, battle, mouse(PointerSample::Type::Down, kPointerLeft, click), kMapW, kMapH, 0.f, zoom);
     applyPointer(state, battle, mouse(PointerSample::Type::Up, kPointerLeft, click), kMapW, kMapH, 0.f, zoom);
     CHECK(state.selected == std::vector<UnitId>{li});
+}
+
+namespace {
+
+Zoom centred(float level) {
+    const ScreenRect field = battlefieldRect();
+    return zoomAround({}, level, field.x + field.w * 0.5f, field.y + field.h * 0.5f, kMapW, kMapH);
+}
+
+sf::Event keyDown(sf::Keyboard::Key key) {
+    sf::Event::KeyPressed pressed;
+    pressed.code = key;
+    return sf::Event(pressed);
+}
+
+sf::Event keyUp(sf::Keyboard::Key key) {
+    sf::Event::KeyReleased released;
+    released.code = key;
+    return sf::Event(released);
+}
+
+PanKeys rightKey() {
+    PanKeys keys;
+    keys.right = true;
+    return keys;
+}
+
+} // namespace
+
+TEST_CASE("a key pan moves the same screen distance at every zoom") {
+    const float seconds = 0.1f;
+    const float expected = kKeyPanSpeedPx * seconds;
+    for (const float level : {2.f, 2.2f, 3.f, 4.f}) {
+        CAPTURE(level);
+        const Zoom before = centred(level);
+        const Zoom after = keyPan(before, rightKey(), seconds, kMapW, kMapH);
+        // A world point at the centre slides left by the pan distance: the view moved right.
+        const Vec2 world{kMapW * 0.5f, kMapH * 0.5f};
+        const Vec2 was = logicalFromWorld(world.x, world.y, kMapW, kMapH, before);
+        const Vec2 now = logicalFromWorld(world.x, world.y, kMapW, kMapH, after);
+        CHECK(was.x - now.x == doctest::Approx(expected).epsilon(1e-3));
+        CHECK(now.y == doctest::Approx(was.y).epsilon(1e-4));
+    }
+    // At 1x the map already fills the view, so keys do nothing.
+    const Zoom whole = keyPan({}, rightKey(), seconds, kMapW, kMapH);
+    CHECK(whole.level == doctest::Approx(kMinZoom));
+    CHECK_FALSE(whole.focus.has_value());
+}
+
+TEST_CASE("key pan speed: Shift doubles it and diagonals are normalised") {
+    PanKeys keys = rightKey();
+    CHECK(keyPanStep(keys, 1.f).x == doctest::Approx(kKeyPanSpeedPx));
+    keys.fast = true;
+    CHECK(keyPanStep(keys, 1.f).x == doctest::Approx(kKeyPanSpeedPx * kKeyPanFastFactor));
+    PanKeys diagonal;
+    diagonal.up = true;
+    diagonal.left = true;
+    const Vec2 step = keyPanStep(diagonal, 1.f);
+    CHECK(std::hypot(step.x, step.y) == doctest::Approx(kKeyPanSpeedPx));
+    CHECK(step.x < 0.f);
+    CHECK(step.y < 0.f);
+    PanKeys opposite;
+    opposite.left = true;
+    opposite.right = true;
+    CHECK(keyPanStep(opposite, 1.f).x == 0.f);
+}
+
+TEST_CASE("the same total time pans the same distance under any frame pacing") {
+    PanKeys keys;
+    keys.right = true;
+    keys.down = true;
+    const auto run = [&](const std::vector<float> &frames, float level) {
+        Zoom zoom = centred(level);
+        for (const float frame : frames) {
+            zoom = keyPan(zoom, keys, frame, kMapW, kMapH);
+        }
+        REQUIRE(zoom.focus.has_value());
+        return *zoom.focus;
+    };
+    // 0.5 s in total; at 3x that stays clear of the map edge, at 2x the view reaches the edge and stops there.
+    const std::vector<float> once{0.5f};
+    const std::vector<float> steady(30, 0.5f / 30.f);
+    const std::vector<float> uneven{0.004f, 0.25f, 0.016f, 0.03f, 0.1f, 0.033f, 0.067f};
+    for (const float level : {2.f, 3.f}) {
+        CAPTURE(level);
+        const Vec2 a = run(once, level);
+        const Vec2 b = run(steady, level);
+        const Vec2 c = run(uneven, level);
+        CHECK(b.x == doctest::Approx(a.x).epsilon(1e-4));
+        CHECK(b.y == doctest::Approx(a.y).epsilon(1e-4));
+        CHECK(c.x == doctest::Approx(a.x).epsilon(1e-4));
+        CHECK(c.y == doctest::Approx(a.y).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("held keys come from events and losing focus clears them") {
+    HeldKeys held;
+    held.apply(keyDown(sf::Keyboard::Key::W));
+    held.apply(keyDown(sf::Keyboard::Key::LShift));
+    CHECK(panKeys(held).up);
+    CHECK(panKeys(held).fast);
+    held.apply(keyUp(sf::Keyboard::Key::LShift));
+    CHECK_FALSE(panKeys(held).fast);
+    held.apply(keyDown(sf::Keyboard::Key::Right));
+    CHECK(panKeys(held).right);
+    held.apply(sf::Event(sf::Event::FocusLost{}));
+    CHECK(held.empty());
+    const PanKeys none = panKeys(held);
+    CHECK_FALSE(none.up);
+    CHECK_FALSE(none.right);
+    CHECK(keyPanStep(none, 1.f).x == 0.f);
+}
+
+TEST_CASE("Ctrl+A selects all; A alone only pans") {
+    CHECK_FALSE(orderKeyFromKeyboard(sf::Keyboard::Key::A, false).has_value());
+    REQUIRE(orderKeyFromKeyboard(sf::Keyboard::Key::A, true).has_value());
+    CHECK(*orderKeyFromKeyboard(sf::Keyboard::Key::A, true) == OrderKey::All);
+    CHECK(*orderKeyFromKeyboard(sf::Keyboard::Key::H, false) == OrderKey::Hold);
+
+    HeldKeys held;
+    held.press(sf::Keyboard::Key::A);
+    CHECK(panKeys(held).left);
+    // Holding Ctrl for Ctrl+A does not nudge the view.
+    held.press(sf::Keyboard::Key::LControl);
+    CHECK_FALSE(panKeys(held).left);
+}
+
+TEST_CASE("the opening view shows the whole Ming army in the near view") {
+    GameData data = loadByeok();
+    const float mapW = data.scenario.map.width;
+    const float mapH = data.scenario.map.height;
+    const ScreenRect field = battlefieldRect();
+    const auto onScreen = [&](const Zoom &zoom, Vec2 world) {
+        // Half a pixel of slack: a fitted box touches the screen edge exactly.
+        const Vec2 at = logicalFromWorld(world.x, world.y, mapW, mapH, zoom);
+        const float slack = 0.5f;
+        return at.x >= field.x - slack && at.x <= field.x + field.w + slack && at.y >= field.y - slack &&
+               at.y <= field.y + field.h + slack;
+    };
+
+    // byeokjegwan sets opening_view: zoom 2.2 at (440, 475).
+    const Zoom set = openingZoom(data);
+    CHECK(set.level == doctest::Approx(2.2f));
+    REQUIRE(set.focus.has_value());
+    CHECK(set.focus->x == doctest::Approx(440.f));
+    CHECK(set.focus->y == doctest::Approx(475.f));
+    CHECK(nearBlend(set) == doctest::Approx(1.f));
+    CHECK(startZoom(data, StartView::Overview).level == doctest::Approx(kMinZoom));
+    CHECK_FALSE(startZoom(data, StartView::Overview).focus.has_value());
+
+    // Without it the view fits every player unit, never below 2.2x.
+    data.openingView.reset();
+    const Zoom fitted = openingZoom(data);
+    CHECK(fitted.level >= kOpeningMinZoom);
+    CHECK(fitted.level <= kMaxZoom);
+    for (const Zoom &zoom : {set, fitted}) {
+        for (const Placement &unit : data.scenario.deployment) {
+            if (data.defs.types[unit.type].side == Side::Ming) {
+                CAPTURE(unit.id);
+                CHECK(onScreen(zoom, unit.pos));
+            }
+        }
+    }
+    const WorldBox box = playerBox(data);
+    CHECK(onScreen(fitted, box.min));
+    CHECK(onScreen(fitted, box.max));
+}
+
+TEST_CASE("an opening that cannot fit the player's units uses 2.2x on their centre") {
+    WorldBox wide;
+    wide.add({100.f, 500.f}, 10.f);
+    wide.add({780.f, 520.f}, 10.f);
+    const Zoom zoom = fitOpening(wide, kMapW, kMapH);
+    CHECK(zoom.level == doctest::Approx(kOpeningMinZoom));
+    REQUIRE(zoom.focus.has_value());
+    CHECK(zoom.focus->x == doctest::Approx(440.f));
+    CHECK(zoom.focus->y == doctest::Approx(510.f));
+
+    WorldBox small;
+    small.add({440.f, 500.f}, 20.f);
+    CHECK(fitOpening(small, kMapW, kMapH).level == doctest::Approx(kMaxZoom));
 }

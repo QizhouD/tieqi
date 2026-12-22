@@ -225,3 +225,19 @@ TEST_CASE("perf flag is recognized") {
     CHECK(options.perf);
     CHECK(options.seed == 1);
 }
+
+TEST_CASE("start view defaults to the opening and accepts overview") {
+    char arg0[] = "tieqi";
+    char *plain[] = {arg0};
+    CHECK(parseLaunch(1, plain).startView == StartView::Opening);
+    char flag[] = "--start-view";
+    char overview[] = "overview";
+    char *whole[] = {arg0, flag, overview};
+    CHECK(parseLaunch(3, whole).startView == StartView::Overview);
+    char opening[] = "opening";
+    char *closeUp[] = {arg0, flag, opening};
+    CHECK(parseLaunch(3, closeUp).startView == StartView::Opening);
+    char wrong[] = "close";
+    char *bad[] = {arg0, flag, wrong};
+    CHECK_THROWS_WITH(parseLaunch(3, bad), "start view is not overview or opening: close");
+}

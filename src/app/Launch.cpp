@@ -59,6 +59,15 @@ LaunchOptions parseLaunch(int argc, char **argv) {
             options.dataRoot = std::filesystem::absolute(requireValue(argc, argv, i));
         } else if (arg == "--dump-atlas") {
             options.dumpAtlas = std::filesystem::absolute(requireValue(argc, argv, i));
+        } else if (arg == "--start-view") {
+            const std::string text = requireValue(argc, argv, i);
+            if (text == "opening") {
+                options.startView = StartView::Opening;
+            } else if (text == "overview") {
+                options.startView = StartView::Overview;
+            } else {
+                throw std::runtime_error("start view is not overview or opening: " + text);
+            }
         } else if (arg == "--perf") {
             options.perf = true;
         } else if (arg == "--freeze-at") {

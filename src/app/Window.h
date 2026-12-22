@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/HeldKeys.h"
 #include "app/Pointer.h"
 #include "app/Script.h"
 #include "app/Viewport.h"
@@ -14,7 +15,6 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,7 +42,9 @@ class Window {
     bool isOpen() const { return !done_; }
     bool scripted() const { return scripted_; }
     bool wasKeyPressed(sf::Keyboard::Key key) const;
+    // Held keys come from press and release events (or the script's down and up), never from polling the keyboard.
     bool isKeyDown(sf::Keyboard::Key key) const;
+    const HeldKeys &heldKeys() const { return held_; }
     const std::vector<sf::Keyboard::Key> &pressedKeys() const { return pressed_; }
     std::vector<PointerSample> takePointers();
     sf::Vector2u pixelSize() const { return pixelSize_; }
@@ -98,7 +100,7 @@ class Window {
     bool scripted_ = false;
     bool scriptClockStarted_ = false;
     sf::Clock scriptClock_;
-    std::set<sf::Keyboard::Key> held_;
+    HeldKeys held_;
     std::filesystem::path pendingShot_;
     std::function<bool(const sf::Event &)> hook_;
 };

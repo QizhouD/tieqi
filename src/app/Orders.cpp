@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -471,7 +472,12 @@ std::vector<PointerSample> samplesForScript(const ScriptEvent &event) {
     return {};
 }
 
-std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std::string &arg) {
+bool scriptCtrlKey(const std::string &arg) {
+    const std::string name = lowerKey(arg);
+    return name == "lcontrol" || name == "rcontrol" || name == "ctrl";
+}
+
+std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std::string &arg, bool ctrl) {
     if (action != "press" && action != "down") {
         return std::nullopt;
     }
@@ -504,7 +510,7 @@ std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std:
         return OrderKey::Join;
     }
     if (name == "a") {
-        return OrderKey::All;
+        return ctrl ? std::optional<OrderKey>(OrderKey::All) : std::nullopt;
     }
     return std::nullopt;
 }
@@ -558,6 +564,7 @@ ControlPlayback playControlScript(Battle &battle, std::istream &script, float ti
     play.speed = speed;
     const std::vector<ScriptEvent> events = parseScript(script);
     float clock = 0.f;
+    std::set<std::string> ctrlHeld;
     for (const ScriptEvent &event : events) {
         if (play.running && !battle.isOver() && event.time > clock) {
             const double rate =
@@ -573,7 +580,14 @@ ControlPlayback playControlScript(Battle &battle, std::istream &script, float ti
             }
         }
         clock = std::max(clock, event.time);
-        if (const std::optional<OrderKey> key = orderKeyFromScript(event.action, event.arg)) {
+        if (scriptCtrlKey(event.arg)) {
+            if (event.action == "down") {
+                ctrlHeld.insert(lowerKey(event.arg));
+            } else if (event.action == "up") {
+                ctrlHeld.erase(lowerKey(event.arg));
+            }
+        }
+        if (const std::optional<OrderKey> key = orderKeyFromScript(event.action, event.arg, !ctrlHeld.empty())) {
             OrderEffect effect = applyKey(play.state, battle, *key, speeds);
             if (effect.toggleRun) {
                 toggleRunning(play.running, battle);

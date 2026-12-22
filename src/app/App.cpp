@@ -1,5 +1,7 @@
 #include "app/App.h"
 
+#include "app/Keys.h"
+#include "app/OpeningView.h"
 #include "app/SaveData.h"
 #include "app/TextStyle.h"
 #include "core/rules/Constants.h"
@@ -44,33 +46,6 @@ void playEventAudio(AudioManager &audio, const Event &event) {
         break;
     default:
         break;
-    }
-}
-
-std::optional<OrderKey> orderKeyFromKeyboard(sf::Keyboard::Key key) {
-    switch (key) {
-    case sf::Keyboard::Key::Space:
-        return OrderKey::Space;
-    case sf::Keyboard::Key::Num1:
-        return OrderKey::Speed1;
-    case sf::Keyboard::Key::Num2:
-        return OrderKey::Speed2;
-    case sf::Keyboard::Key::Num3:
-        return OrderKey::Speed3;
-    case sf::Keyboard::Key::H:
-        return OrderKey::Hold;
-    case sf::Keyboard::Key::R:
-        return OrderKey::Retreat;
-    case sf::Keyboard::Key::F:
-        return OrderKey::Split;
-    case sf::Keyboard::Key::G:
-        return OrderKey::Join;
-    case sf::Keyboard::Key::A:
-        return OrderKey::All;
-    case sf::Keyboard::Key::Escape:
-        return OrderKey::Cancel;
-    default:
-        return std::nullopt;
     }
 }
 
@@ -125,6 +100,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     seed_ = seed;
     aiEnabled_ = ai;
     freezeAt_ = options.freezeAt;
+    startView_ = options.startView;
     BattleOptions battleOptions;
     battleOptions.aiEnabled = aiEnabled_;
     battle_.emplace(data_.defs, data_.scenario, seed_, battleOptions);
@@ -133,6 +109,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     const MapDef &map = data_.scenario.map;
     window_.setWorld({static_cast<unsigned>(map.width), static_cast<unsigned>(map.height)});
     window_.snapCamera({map.width * 0.5f, map.height * 0.5f});
+    camera_.setZoom(startZoom(data_, startView_));
     const TextStyle title = textStyle(active().language, TextRole::Title);
     mapView_.build(data_.scenario, active(), fontFor(active(), title.face), title.bold);
     soldierAtlas_.load(root_ / "assets");
@@ -421,6 +398,8 @@ void App::restart() {
     accumulator_ = 0.f;
     running_ = false;
     replayCursor_ = 0;
+    camera_.reset();
+    camera_.setZoom(startZoom(data_, startView_));
 #ifdef TQ_DEV_TOOLS
     recorded_.clear();
 #endif
@@ -469,7 +448,7 @@ void App::handleInput() {
             camera_.reset();
             continue;
         }
-        const std::optional<OrderKey> order = orderKeyFromKeyboard(key);
+        const std::optional<OrderKey> order = orderKeyFromKeyboard(key, window_.heldKeys().ctrl());
         if (!order) {
             continue;
         }
@@ -484,6 +463,15 @@ void App::handleInput() {
             issue(std::move(command));
         }
     }
+}
+
+// Keyboard panning is presentation only: real time, never in replays, and blocked while a card or overlay is open.
+void App::panCamera(float realSeconds) {
+    if (!battle_ || hud_.settingsOpen() || battleOverlay(*battle_, running_)) {
+        return;
+    }
+    const PanKeys keys = panKeys(window_.heldKeys());
+    camera_.setZoom(keyPan(camera_.zoom(), keys, realSeconds, data_.scenario.map.width, data_.scenario.map.height));
 }
 
 #ifdef TQ_DEV_TOOLS
@@ -582,6 +570,7 @@ void App::run() {
         sf::Clock simClock;
 #endif
         handleInput();
+        panCamera(frame);
         if (window_.wasKeyPressed(sf::Keyboard::Key::F6)) {
             queueSfx();
         }

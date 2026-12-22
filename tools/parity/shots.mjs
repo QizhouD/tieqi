@@ -26,7 +26,9 @@ function runPort(tick, shotAt, image) {
     const exe = path.join(root, "build", "dev", "tieqi.exe");
     const replay = path.join(work, "seed-1.json");
     return new Promise((resolve, reject) => {
-        const child = spawn(exe, ["--replay", replay, "--seed", "1", "--freeze-at", String(tick), "--script", script], {
+        // Compared with the prototype at 1x, so the camera starts on the whole map, not the near opening view.
+        const args = ["--replay", replay, "--seed", "1", "--freeze-at", String(tick), "--start-view", "overview"];
+        const child = spawn(exe, [...args, "--script", script], {
             cwd: root,
             stdio: "inherit",
         });

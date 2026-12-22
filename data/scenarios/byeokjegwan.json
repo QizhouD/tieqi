@@ -65,5 +65,6 @@
     ]
   },
   "ai": { "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
-  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 }
+  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
+  "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }

@@ -16,6 +16,15 @@
     "groups": { "type": "object" },
     "flow": { "type": "object" },
     "ai": { "type": "object" },
-    "result": { "type": "object" }
+    "result": { "type": "object" },
+    "opening_view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zoom", "focus"],
+      "properties": {
+        "zoom": { "type": "number", "minimum": 1, "maximum": 4 },
+        "focus": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+      }
+    }
   }
 }

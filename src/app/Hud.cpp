@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <sstream>
 #include <string>
 
@@ -662,7 +663,7 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     legend(kCinnabar, "ui.legend.frag");
     cardClose(terrainTop, terrainH);
 
-    const bool intro = !frame.running && battle.phase() == 0 && !ended;
+    const bool intro = introShown(battle, frame.running);
     if (intro || ended) {
         pen.fill(17.f, 55.f, 1216.f, 932.f, rgb(0x100a08, 150));
         const float cardW = 560.f;
@@ -696,11 +697,11 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             }
             pen.text(*pen.body, strings.text("ui.help_title"), 12.f, textX, textY + 4.f, rgb(0x7a6346), false);
             textY += 22.f;
-            const char *helpKeys[] = {"ui.help.pick", "ui.help.ground", "ui.help.hover", "ui.help.keys",
-                                      "ui.help.touch"};
+            const char *helpKeys[] = {"ui.help.pick", "ui.help.ground", "ui.help.hover",
+                                      "ui.help.keys", "ui.help.camera", "ui.help.touch"};
             const char *helpBody[] = {"ui.help.pick_body", "ui.help.ground_body", "ui.help.hover_body",
-                                      "ui.help.keys_body", "ui.help.touch_body"};
-            for (int index = 0; index < 5; ++index) {
+                                      "ui.help.keys_body", "ui.help.camera_body", "ui.help.touch_body"};
+            for (std::size_t index = 0; index < std::size(helpKeys); ++index) {
                 pen.text(*pen.body, strings.text(helpKeys[index]), 13.f, textX, textY, kInk, false);
                 const float labelW =
                     pen.measure(*pen.body, strings.text(helpKeys[index]), fontPx(13.f, pen.scale), false) / pen.scale;

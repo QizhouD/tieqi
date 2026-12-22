@@ -85,6 +85,10 @@ void Window::create() {
         window_.setMinimumSize(sf::Vector2u{fit.minW, fit.minH});
     }
     pixelSize_ = window_.getSize();
+    // A recreated window (F5) may never see the release of a key held across it.
+    if (!scripted_) {
+        held_.clear();
+    }
     window_.setFramerateLimit(60);
     window_.setVerticalSyncEnabled(false);
     window_.setKeyRepeatEnabled(false);
@@ -216,6 +220,11 @@ void Window::poll() {
     pointers_.clear();
     while (const std::optional event = window_.pollEvent()) {
         const bool taken = hook_ && hook_(*event);
+        // Releases and focus loss always reach the held keys, even when the dev tools took the event, so no key
+        // stays stuck. Scripted runs hold only the keys the script holds.
+        if (!scripted_ && !(taken && event->is<sf::Event::KeyPressed>())) {
+            held_.apply(*event);
+        }
         if (taken && !event->is<sf::Event::Closed>() && !event->is<sf::Event::Resized>()) {
             continue;
         }
@@ -281,12 +290,7 @@ bool Window::wasKeyPressed(sf::Keyboard::Key key) const {
     return std::find(pressed_.begin(), pressed_.end(), key) != pressed_.end();
 }
 
-bool Window::isKeyDown(sf::Keyboard::Key key) const {
-    if (scripted_) {
-        return held_.count(key) > 0 || wasKeyPressed(key);
-    }
-    return sf::Keyboard::isKeyPressed(key);
-}
+bool Window::isKeyDown(sf::Keyboard::Key key) const { return held_.down(key) || wasKeyPressed(key); }
 
 sf::Keyboard::Key Window::keyFromName(const std::string &name) {
     static const std::unordered_map<std::string, sf::Keyboard::Key> named = {
@@ -296,6 +300,8 @@ sf::Keyboard::Key Window::keyFromName(const std::string &name) {
         {"Tab", sf::Keyboard::Key::Tab},     {"F1", sf::Keyboard::Key::F1},         {"F2", sf::Keyboard::Key::F2},
         {"F3", sf::Keyboard::Key::F3},       {"F4", sf::Keyboard::Key::F4},         {"F5", sf::Keyboard::Key::F5},
         {"F6", sf::Keyboard::Key::F6},       {"Home", sf::Keyboard::Key::Home},
+        {"RShift", sf::Keyboard::Key::RShift}, {"LControl", sf::Keyboard::Key::LControl},
+        {"RControl", sf::Keyboard::Key::RControl}, {"Ctrl", sf::Keyboard::Key::LControl},
     };
     if (const auto found = named.find(name); found != named.end()) {
         return found->second;
@@ -339,10 +345,10 @@ void Window::advanceScript() {
         if (event.action == "down" || event.action == "up" || event.action == "press") {
             const sf::Keyboard::Key key = keyFromName(event.arg);
             if (event.action == "up") {
-                held_.erase(key);
+                held_.release(key);
             } else {
                 if (event.action == "down") {
-                    held_.insert(key);
+                    held_.press(key);
                 }
                 pressed_.push_back(key);
             }
