@@ -12,7 +12,7 @@
 
 namespace tq {
 
-// The battle number (局號) is the seed the player sees (G1). It is drawn here, in the presentation layer, and handed
+// The battle number is the seed the player sees (G1). It is drawn here, in the presentation layer, and handed
 // to the Battle once; the simulation's randomness still comes only from the Battle's own tq::Rng.
 inline constexpr std::uint64_t kBattleNumberMax = 999999;
 inline constexpr std::size_t kBattleNumberDigits = 6;
