@@ -149,63 +149,6 @@ void dash(sf::VertexArray &tris, const std::vector<Vec2> &pts, float on, float o
     }
 }
 
-std::vector<sf::Vector2f> roundRect(float x, float y, float w, float h, float radius) {
-    const float r = std::max(0.f, std::min(radius, std::min(w, h) * 0.5f));
-    std::vector<sf::Vector2f> path;
-    if (!(r > 0.f)) {
-        path.push_back({x, y});
-        path.push_back({x + w, y});
-        path.push_back({x + w, y + h});
-        path.push_back({x, y + h});
-        return path;
-    }
-    auto corner = [&](float cx, float cy, float a0, float a1) {
-        constexpr int steps = 5;
-        for (int i = 0; i <= steps; ++i) {
-            const float t = a0 + (a1 - a0) * (static_cast<float>(i) / static_cast<float>(steps));
-            path.push_back({cx + std::cos(t) * r, cy + std::sin(t) * r});
-        }
-    };
-    corner(x + w - r, y + r, -kPi * 0.5f, 0.f);
-    corner(x + w - r, y + h - r, 0.f, kPi * 0.5f);
-    corner(x + r, y + h - r, kPi * 0.5f, kPi);
-    corner(x + r, y + r, kPi, kPi * 1.5f);
-    return path;
-}
-
-void fillRound(sf::VertexArray &tris, float x, float y, float w, float h, float radius, sf::Color color) {
-    const std::vector<sf::Vector2f> path = roundRect(x, y, w, h, radius);
-    if (path.size() < 3) {
-        return;
-    }
-    const sf::Vector2f center{x + w * 0.5f, y + h * 0.5f};
-    for (std::size_t i = 0; i < path.size(); ++i) {
-        appendTri(tris, center, path[i], path[(i + 1) % path.size()], color);
-    }
-}
-
-std::vector<Vec2> asVec(const std::vector<sf::Vector2f> &path, bool closed) {
-    std::vector<Vec2> pts;
-    pts.reserve(path.size() + 1);
-    for (const sf::Vector2f &point : path) {
-        pts.push_back({point.x, point.y});
-    }
-    if (closed && !pts.empty()) {
-        pts.push_back(pts.front());
-    }
-    return pts;
-}
-
-void strokeRound(sf::VertexArray &tris, float x, float y, float w, float h, float radius, float thickness,
-                 sf::Color color) {
-    appendStrip(tris, asVec(roundRect(x, y, w, h, radius), true), thickness, color);
-}
-
-void dashRound(sf::VertexArray &tris, float x, float y, float w, float h, float radius, float on, float off,
-               float thickness, sf::Color color) {
-    dash(tris, asVec(roundRect(x, y, w, h, radius), true), on, off, thickness, color);
-}
-
 void appendArc(sf::VertexArray &tris, Vec2 center, float radius, float fraction, float thickness, sf::Color color) {
     if (!(radius > 0.f) || !(fraction > 0.f)) {
         return;
