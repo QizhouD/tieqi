@@ -245,15 +245,13 @@ void App::drawFrame() {
     if (!battle_) {
         return;
     }
-    const TextStyle glyph = textStyle(active().language, TextRole::Glyph);
     const TextStyle body = textStyle(active().language, TextRole::Body);
     window_.beginMap();
     const TextStyle floater = textStyle(active().language, TextRole::Floater);
     const float alpha = std::clamp(accumulator_, 0.f, 1.f);
     const float blend = nearBlend(camera_.zoom());
     unitView_.draw(
-        window_, *battle_, active(), fontFor(active(), glyph.face), fontFor(active(), body.face), soundTime_, alpha,
-        orders_,
+        window_, *battle_, fontFor(active(), body.face), soundTime_, alpha, orders_,
         [&] {
             if (blend > 0.f) {
                 soldierView_.draw(window_.target(), *battle_, formation_, soldierAtlas_, mingFlags_, alpha, animTime_,
@@ -266,7 +264,7 @@ void App::drawFrame() {
             effects_.drawAir(window_.target(), fontFor(active(), floater.face), floater.bold, window_.pixelsPerMeter(),
                              1.f - 0.25f * blend, window_.pixelMap().scale);
         },
-        blend, chitScaleFor(camera_.zoom()), window_.isKeyDown(sf::Keyboard::Key::LAlt));
+        blend, window_.isKeyDown(sf::Keyboard::Key::LAlt));
 #ifdef TQ_DEV_TOOLS
     window_.beginMap();
     dev_.drawOverlay(window_.target(), *battle_, data_.defs, alpha);

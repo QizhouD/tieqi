@@ -1345,7 +1345,7 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 5. Unit formations: a translucent faction-coloured base drawn as the oriented rectangle, then 2.6 m square dots for `columns × rows × men / maxMen` (6 m spacing, front rank to rear); a thick line along the front; while routing the dots jitter apart, everything is translucent, and no border is drawn; while charging, 5 speed lines are drawn at the rear.
 6. Dust effects.
 7. Order indicators for selected units: a dashed line with a small circle at the end for moves, a vermilion arrow for attacks.
-8. Counters: Japanese first, then Ming; see below.
+8. Medallions (far view) and status strips (near view): Japanese first, then Ming; see below.
 9. Airborne effects: smoke, debris, muzzle flashes, ripples, click markers, floating text.
 10. Odds preview: a dashed arrow from the selected unit to the target, coloured by verdict (favoured #4f8a4b, even #c9962f, unfavoured #b8402c), with a dark multiplier label "×2.7" beside the target.
 11. Box selection rectangle (screen space).
@@ -1353,17 +1353,37 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 
 ### Counters
 
-- Each unit draws one non-rotating square counter at its centre, with side `clamp(48 × sc, 22, 34)` pixels; remnants and detachments (maxMen below full strength) multiply that by `0.58 + 0.42 × sqrt(maxMen / type.men)`. Facing is shown by a small wedge outside the counter, drawn only while the unit can fight.
-- Colours: Ming vermilion base #a8382a, gold border #d9b466, pale gold glyph #f4dba4; Ming generals are reversed, gold base with a vermilion glyph; Japanese indigo base #2f3a56, silver-grey border #aab4c9, off-white glyph #efe5cb; Japanese generals have an off-white base with an indigo glyph; a routing counter flips to the grey side #bdb09a, its glyph becomes 潰, and a crack is drawn across it.
-- Structure: a shadow offset to the bottom right, corner radius 0.12 of the side, a highlight on the upper half, an inner frame (dashed for remnants), a second inner frame for elites, and the unit type glyph in LXGW WenKai TC Bold (font size 0.62 of the side).
+V12 removed the square character counters from the map at the author's request; the prototype's counters (a square
+tile with the type glyph in LXGW WenKai TC) survive only as the small tiles in the right panel. On the map:
 
-- Motion: a light sway of `sin(t × 8 + id) × 0.06` rad while wavering, `sin(t × 13 + 2id) × 0.14` while routing; during the 9.6 seconds of breaking, a flip animation with `p = 1 - brokenSec / 9.6`, using the frame-interpolated brokenSec described above. Horizontal scale `|cos(pπ)|` (at least 0.06), showing the grey side when `cos(pπ) < 0`.
-- Two thin bars under the counter: troops (off-white) and morale (coloured by state: steady #4f8a4b, wavering #c9962f, broken #b8402c, routing #857769). Above it, small vermilion diamonds for each momentum level. A timer arc at the top right: gold for reforming (denominator 72 when recoverSec > 48, otherwise 48), light grey for reloading (denominator type.reload).
-- Selection: a gold dashed frame 3 m outside the unit's formation; a selected general also gets a pale gold circle for the inspiration radius. An enemy counter that is hovered or pending confirmation gets a thick outline.
+- Far view (below the near view; fades out between 1.8× and 2.2×): one non-rotating round medallion at the unit centre,
+  diameter `clamp(48 × sc, 22, 34) × 0.74` pixels (`medallionPixels`); remnants and detachments (maxMen below full
+  strength) multiply the base by `0.58 + 0.42 × sqrt(maxMen / type.men)` as before. No text: it carries a drawn arm
+  symbol (`src/app/ArmIcons.h`) at 0.64 of its radius, chosen from the unit type: a banner for generals, a horse head
+  for cavalry, a level musket for units with a range, an upright spear for pike lines, crossed swords for other foot.
+  Facing is shown by the formation's thick front edge.
+- Colours as the old counters: Ming vermilion base #a8382a, gold ring #d9b466, pale gold symbol #f4dba4; Ming generals
+  gold base with a vermilion symbol; Japanese indigo base #2f3a56, silver-grey ring #aab4c9, off-white symbol #efe5cb;
+  Japanese generals off-white base with an indigo symbol; a routing medallion flips to the grey side #bdb09a and shows a
+  crack instead of its symbol. Structure: a shadow offset to the bottom right, an inner ring at 0.84 of the radius
+  (dashed for remnants), a second ring at 0.68 for elites.
+- Motion: a light sway of `sin(t × 8 + id) × 0.06` rad while wavering, `sin(t × 13 + 2id) × 0.14` while routing; during
+  the 9.6 seconds of breaking, a flip animation with `p = 1 - brokenSec / 9.6`, using the frame-interpolated brokenSec
+  described above. Horizontal scale `|cos(pπ)|` (at least 0.06), showing the grey side when `cos(pπ) < 0`.
+- Status under the medallion: two thin bars as wide as it, troops (off-white) and morale (coloured by state: steady
+  #4f8a4b, wavering #c9962f, broken #b8402c, routing #857769); small vermilion diamonds above the bars for each momentum
+  level; a timer arc at their right end: gold for reforming (denominator 72 when recoverSec > 48, otherwise 48), light
+  grey for reloading (denominator type.reload).
+- Near view: no medallion; the soldiers and banners show the unit. A hovered or pending unit, a selected unit, or every
+  unit while Alt is held shows the same status as a 36-pixel strip centred at least 21 m above the unit centre, clear of
+  the banner pole, fading in with the near view.
+- Selection: a gold dashed frame 3 m outside the unit's formation in the far view (a thin dashed rules box in the near
+  view); a selected general also gets a pale gold circle for the inspiration radius. A hovered or pending enemy gets a
+  thick ring around its medallion.
 
 ### Soldier layer (V2)
 
-- The view has two ranges (V3), cross-faded between 1.8× and 2.2×: blocks fade out while soldiers and banners fade in, and the counter shrinks smoothly from full size to 0.55. Below 1.8× zoom it is the far view: formation blocks and full counters, unchanged from M3. From 2× up it is the near view: soldiers, banners, and a counter at 0.55 of its size at the unit centre; formation blocks and charge speed lines are hidden, and the selection frame, order lines, and odds preview stay. Picking uses the small counter box in the near view; the formation rectangle counts in both.
+- The view has two ranges (V3), cross-faded between 1.8× and 2.2×: blocks and medallions fade out while soldiers and banners fade in. Below 1.8× zoom it is the far view: formation blocks and medallions (V12; square counters until V11). From 2× up it is the near view: soldiers and banners, with no counter or medallion (V12); hovered, selected, or pending units show a status strip; formation blocks and charge speed lines are hidden, and the selection frame, order lines, and odds preview stay. Picking uses a small box at the unit centre in the near view; the formation rectangle counts in both, and soldiers pick their unit in the near view.
 - Soldiers are presentation only. In V2, every frame `layoutSoldiers` derived them from the unit snapshot (V5 replaces this with soldiers that have state; see below): interpolated position and facing, frontage, depth, troops, and state. They keep no state and never touch `tq::Rng`; jitter and animation phase come from a hash of the unit id and the soldier index.
 - One soldier stands for 10 cavalry or 20 infantry, at least one while any men are left, at most 60 per unit. The full-strength count (from maxMen) is laid out in ranks and files filling the formation rectangle, front rank first, so losses take men off the rear ranks.
 - Kinds: cavalry, spear, arquebus, samurai, and a general figure in the middle of a general unit's front rank.
@@ -1489,7 +1509,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 
 - Left-click an own counter: select it; Shift adds or removes. Left-drag on empty ground by more than 6 pixels: box-select own units (Shift adds).
 - With a selection: left-click the ground to move, left-click an enemy to attack; right-click likewise moves or attacks. With touch, tapping an enemy first enters "pending confirmation" and shows the preview; the order is given on a second tap or on "confirm attack".
-- Picking: a hit is inside the counter square (expanded by 4 pixels) or inside the unit's formation (expanded by 3 m); with several hits, the nearest centre wins.
+- Picking: a hit is inside the medallion's square (expanded by 4 pixels; smaller in the near view, V12) or inside the unit's formation (expanded by 3 m); with several hits, the nearest centre wins.
 - Hotkeys: Space starts the battle or pauses and resumes; 1, 2, 3 switch to 0.5×, 1×, 2× speed; H hold; R retreat to the north exit; F split; G join; Ctrl+A selects every own unit able to fight (V11; A alone pans the camera); Esc clears the selection and pending confirmation; W A S D or the arrow keys pan the camera, Shift faster; Home shows the whole map. Orders can be given while paused; none are accepted before the battle starts or after it ends.
 - Giving an order passes the selection list and click point to `submit()` unchanged; filtering and formation offsets happen in the core. New units from a split and merged units update the selection list through the Split and Merged events.
 - Script coordinates are logical pixels: `click`, `rclick`, `shiftclick`, `touchclick`, and `move` take `x y`; `drag` and `shiftdrag` take `x0 y0 x1 y1`. Keys are held with `down` and released with `up` (`LControl` or `Ctrl` for Control, so Ctrl+A is `down LControl`, `press A`, `up LControl`); `click`, `rclick`, and `shiftclick` first add a `move` to the same point and then press, so hovering matches a real mouse; `touchclick` does not. The script clock is zeroed on the first frame, so time spent loading does not count. Commands are accepted from the tick after Space starts the battle. Before the battle starts the phase is still 0.
@@ -1735,6 +1755,7 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V9 | Ming banner art: a real dragon banner, no characters | V6 | M5 |
 | V10 | Crisp floating text in the near view | V8 | M5 |
 | V11 | Keyboard camera and opening view | V10 | M5 |
+| V12 | No character counters on the map | V11 | M5 |
 
 Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
@@ -2000,6 +2021,23 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   at 3×, and a Ctrl+A selection; the 100-battle baseline and the tick-by-tick comparison are unchanged; perf p95 ≤
   16.7 ms.
 - Status: done. See "Window and layout" and "Input" in the Presentation spec, and scenarios/byeokjegwan.json in Data formats.
+
+### V12 No character counters on the map
+
+- Why: the author finds the square counter with a type character (騎, 鐵, 槍, ...) ugly and does not want it on the map at
+  any zoom; in the near view the soldiers and banners already show the unit.
+- Do (the author chose both options on 2026-12-21): the square character counter is no longer drawn on the map. Far view
+  (below the near view): a small round medallion at the unit centre with a drawn arm symbol and no text (horse head for
+  cavalry, musket for gunners, spear for pike lines, sword for other foot, banner for generals), in the old counter
+  colours, with the thin troop and morale bars under it, momentum diamonds above, and the timer arc; it keeps the
+  routing flip, sway, and the remnant and elite rings. Near view: soldiers and banners only; a hovered, selected, or
+  pending unit (or every unit while Alt is held) shows a thin status strip above its banner. Picking uses the
+  medallion in the far view and the formation and soldiers in the near view. The right panel keeps its small glyph
+  tiles. Presentation only, `src/core` untouched. This departs from the prototype's 1× look on purpose.
+- Acceptance: tests for the arm chosen per unit type and that each symbol stays inside its medallion; far-view clicks on
+  the medallion still select; screenshots at 1×, at 2.2× with nothing selected, and at 2.2× with a selection or hover
+  showing the strip; the 100-battle baseline and the tick-by-tick comparison are unchanged; perf within budget.
+- Status: done. See "Counters" in the Presentation spec.
 
 ## Glossary
 

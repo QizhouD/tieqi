@@ -216,7 +216,7 @@ UnitId pickUnit(const Battle &battle, float worldX, float worldY, float pixelsPe
         const float dx = worldX - pose.pos.x;
         const float dy = worldY - pose.pos.y;
         const float halfChit =
-            chitPixels(scale, unit.maxMen, battle.typeOf(unit).men) * chitScale / scale * 0.5f + 4.f / scale;
+            medallionPixels(scale, unit.maxMen, battle.typeOf(unit).men) * chitScale / scale * 0.5f + 4.f / scale;
         bool hit = std::abs(dx) <= halfChit && std::abs(dy) <= halfChit;
         if (!hit) {
             const float cosine = std::cos(pose.facing);

@@ -95,6 +95,17 @@ inline float chitPixels(float pixelsPerMeter, float maxMen, float typeMen) {
     return base;
 }
 
+// The far-view medallion (V12) is a little smaller than the old square counter, sized by the same rule.
+inline constexpr float kMedallionScale = 0.74f;
+inline float medallionPixels(float pixelsPerMeter, float maxMen, float typeMen) {
+    return chitPixels(pixelsPerMeter, maxMen, typeMen) * kMedallionScale;
+}
+
+// Near view status strip (V12): its width in pixels, and how far above the unit centre it sits at least, in metres, so
+// it clears the banner pole.
+inline constexpr float kNearStatusPixels = 36.f;
+inline constexpr float kNearStatusAbove = 21.f;
+
 // Like position, this lags one tick: alpha 0 draws brokenSec from the end of the previous tick.
 inline float presentedBrokenSec(float brokenSec, float alpha) { return brokenSec + kTickSeconds * (1.f - alpha); }
 
