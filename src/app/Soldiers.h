@@ -15,7 +15,7 @@ namespace tq {
 // seeds its own jitter from its id.
 
 inline constexpr float kMenPerCavalrySoldier = 10.f;
-inline constexpr float kMenPerInfantrySoldier = 20.f;
+inline constexpr float kMenPerInfantrySoldier = 10.f;
 inline constexpr int kMaxSoldiersPerUnit = 60;
 
 enum class SoldierKind : std::uint8_t { Cavalry, Spear, Gun, Samurai, General };
@@ -50,7 +50,7 @@ struct Soldier {
 
 SoldierKind soldierKind(const UnitType &type);
 
-// Men per soldier for the unit type: 10 for cavalry, 20 for infantry.
+// Men per soldier for the unit type: 10 for both arms since V15.
 float menPerSoldier(const UnitType &type);
 
 // Soldiers for a number of men, at least one while any are left, at most 60.

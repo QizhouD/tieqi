@@ -23,6 +23,8 @@
 
 namespace tq {
 namespace {
+// Films play at 30 frames a second.
+constexpr float kFilmStep = 1.f / 30.f;
 
 sf::String utf8(std::string_view text) { return sf::String::fromUtf8(text.begin(), text.end()); }
 
@@ -33,10 +35,6 @@ void playEventAudio(AudioManager &audio, const Event &event) {
         audio.play("thud", intensity * 100.f);
         break;
     }
-    case Event::Type::ThreeEyedVolley:
-    case Event::Type::TeppoVolley:
-        audio.play("crack");
-        break;
     case Event::Type::Broken:
         audio.play("rout");
         break;
@@ -113,6 +111,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     const TextStyle title = textStyle(active().language, TextRole::Title);
     mapView_.build(data_.scenario, active(), fontFor(active(), title.face), title.bold);
     soldierAtlas_.load(root_ / "assets");
+    figures_.load(root_ / "assets");
     mingFlags_.load(root_ / "assets");
     mapView_.load(root_ / "assets");
     for (const UnitType &type : data_.defs.types) {
@@ -124,6 +123,9 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     }
     if (!options.script.empty()) {
         window_.loadScript(options.script);
+    }
+    if (!options.film.empty()) {
+        window_.film(options.film, kFilmStep);
     }
 #ifdef TQ_DEV_TOOLS
     dev_.attach(window_.native());
@@ -189,13 +191,30 @@ void App::stepSim() {
             mapView_.addScar(event.pos, event.value);
         }
     }
-    formation_.tick(*battle_, events);
+    soldiers_.tick(*battle_, events);
+    poses_.clear();
+    soldiers_.layout(*battle_, 1.f, poses_);
+    combatFx_.onTick(soldiers_, poses_);
     noteEvents(orders_, *battle_, events);
     hud_.note(*battle_, active(), events);
     effects_.onEvents(*battle_, active(), events, reducedMotion_, nearBlend(camera_.zoom()), assaultPoint());
     for (const Event &event : events) {
         playEventAudio(audio_, event);
     }
+    soundscape_.onTick(listener(), soldiers_, poses_);
+}
+
+// The ear is at the middle of the view: near the fighting when zoomed in, above the whole field when not.
+Listener App::listener() const {
+    const ScreenRect field = battlefieldRect();
+    const MapDef &map = data_.scenario.map;
+    const MapCamera camera = mapCamera(field, map.width, map.height, camera_.zoom());
+    Listener ear;
+    ear.centre = {(field.x + field.w * 0.5f - camera.originX) / camera.scale,
+                  (field.y + field.h * 0.5f - camera.originY) / camera.scale};
+    ear.halfWidth = field.w * 0.5f / camera.scale;
+    ear.zoom = camera_.zoom().level;
+    return ear;
 }
 
 void App::queueSfx() {
@@ -254,8 +273,8 @@ void App::drawFrame() {
         window_, *battle_, fontFor(active(), body.face), soundTime_, alpha, orders_,
         [&] {
             if (blend > 0.f) {
-                soldierView_.draw(window_.target(), *battle_, formation_, soldierAtlas_, mingFlags_, alpha, animTime_,
-                                  blend);
+                soldierView_.draw(window_.target(), *battle_, soldiers_, combatFx_, figures_, soldierAtlas_, mingFlags_,
+                                  alpha, animTime_, blend);
             }
             effects_.drawDust(window_.target());
         },
@@ -390,7 +409,9 @@ void App::restart() {
     options.aiEnabled = aiEnabled_;
     battle_.emplace(data_.defs, data_.scenario, seed_, options);
     orders_ = {};
-    formation_.reset();
+    soldiers_.reset();
+    combatFx_.clear();
+    soundscape_.reset();
     hud_.reset();
     effects_.clear();
     accumulator_ = 0.f;
@@ -415,7 +436,7 @@ void App::handleInput() {
     // In the near view, clicking any soldier picks its unit.
     const float blend = nearBlend(camera_.zoom());
     orders_.soldierPick = [this, blend, alpha](Vec2 world) {
-        return blend > 0.f ? formation_.pick(*battle_, world, kSoldierPickRadius, alpha) : kNoUnit;
+        return blend > 0.f ? soldiers_.pick(*battle_, world, kSoldierPickRadius, alpha) : kNoUnit;
     };
     for (const PointerSample &sample : window_.takePointers()) {
         if (sample.type == PointerSample::Type::Wheel) {
@@ -550,7 +571,8 @@ void App::run() {
     std::vector<float> samples;
     bool frameOpen = false;
     while (window_.isOpen()) {
-        const float raw = frameClock.restart().asSeconds();
+        const float clocked = frameClock.restart().asSeconds();
+        const float raw = window_.filming() ? kFilmStep : clocked;
         if (perf_ && frameOpen) {
             samples.push_back(raw * 1000.f);
         }
@@ -593,6 +615,8 @@ void App::run() {
         const float fxDt = effectSeconds(frame, speed_, data_.config.timeScale, simHold || hitStop);
         animTime_ += fxDt;
         effects_.update(fxDt, frame);
+        combatFx_.update(fxDt);
+        soundscape_.update(audio_, frame, simHold);
 #ifdef TQ_DEV_TOOLS
         const float simMs = simClock.getElapsedTime().asSeconds() * 1000.f;
         sf::Clock drawClock;
@@ -609,12 +633,12 @@ void App::run() {
         }
         view.running = running_;
         view.recorded = recorded_.size();
-        view.formation = &formationTuning_;
+        view.soldiers = &soldierTuning_;
         dev::DevRequests requests = dev_.build(view);
         window_.beginPixels();
         dev_.render(window_.native());
         applyDev(std::move(requests));
-        formation_.setTuning(formationTuning_);
+        soldiers_.setTuning(soldierTuning_);
 #endif
         window_.endDraw();
         if (perf_ && battle_ && battle_->isOver()) {

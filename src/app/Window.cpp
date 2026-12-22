@@ -257,8 +257,8 @@ void Window::poll() {
             }
         } else if (const auto *scrolled = event->getIf<sf::Event::MouseWheelScrolled>()) {
             if (scrolled->wheel == sf::Mouse::Wheel::Vertical) {
-                PointerSample sample = pointerAt(PointerSample::Type::Wheel, PointerSample::Device::Mouse,
-                                                 kPointerLeft, scrolled->position, pixelSize_, shiftDown());
+                PointerSample sample = pointerAt(PointerSample::Type::Wheel, PointerSample::Device::Mouse, kPointerLeft,
+                                                 scrolled->position, pixelSize_, shiftDown());
                 sample.wheel = scrolled->delta;
                 addPointer(sample);
             }
@@ -297,15 +297,29 @@ bool Window::isKeyDown(sf::Keyboard::Key key) const { return held_.down(key) || 
 
 sf::Keyboard::Key Window::keyFromName(const std::string &name) {
     static const std::unordered_map<std::string, sf::Keyboard::Key> named = {
-        {"Enter", sf::Keyboard::Key::Enter}, {"Escape", sf::Keyboard::Key::Escape}, {"Esc", sf::Keyboard::Key::Escape},
-        {"Space", sf::Keyboard::Key::Space}, {"LShift", sf::Keyboard::Key::LShift}, {"Up", sf::Keyboard::Key::Up},
-        {"Down", sf::Keyboard::Key::Down},   {"Left", sf::Keyboard::Key::Left},     {"Right", sf::Keyboard::Key::Right},
-        {"Tab", sf::Keyboard::Key::Tab},     {"F1", sf::Keyboard::Key::F1},         {"F2", sf::Keyboard::Key::F2},
-        {"F3", sf::Keyboard::Key::F3},       {"F4", sf::Keyboard::Key::F4},         {"F5", sf::Keyboard::Key::F5},
-        {"F6", sf::Keyboard::Key::F6},       {"Home", sf::Keyboard::Key::Home},
-        {"RShift", sf::Keyboard::Key::RShift}, {"LControl", sf::Keyboard::Key::LControl},
-        {"RControl", sf::Keyboard::Key::RControl}, {"Ctrl", sf::Keyboard::Key::LControl},
-        {"LAlt", sf::Keyboard::Key::LAlt},   {"RAlt", sf::Keyboard::Key::RAlt},
+        {"Enter", sf::Keyboard::Key::Enter},
+        {"Escape", sf::Keyboard::Key::Escape},
+        {"Esc", sf::Keyboard::Key::Escape},
+        {"Space", sf::Keyboard::Key::Space},
+        {"LShift", sf::Keyboard::Key::LShift},
+        {"Up", sf::Keyboard::Key::Up},
+        {"Down", sf::Keyboard::Key::Down},
+        {"Left", sf::Keyboard::Key::Left},
+        {"Right", sf::Keyboard::Key::Right},
+        {"Tab", sf::Keyboard::Key::Tab},
+        {"F1", sf::Keyboard::Key::F1},
+        {"F2", sf::Keyboard::Key::F2},
+        {"F3", sf::Keyboard::Key::F3},
+        {"F4", sf::Keyboard::Key::F4},
+        {"F5", sf::Keyboard::Key::F5},
+        {"F6", sf::Keyboard::Key::F6},
+        {"Home", sf::Keyboard::Key::Home},
+        {"RShift", sf::Keyboard::Key::RShift},
+        {"LControl", sf::Keyboard::Key::LControl},
+        {"RControl", sf::Keyboard::Key::RControl},
+        {"Ctrl", sf::Keyboard::Key::LControl},
+        {"LAlt", sf::Keyboard::Key::LAlt},
+        {"RAlt", sf::Keyboard::Key::RAlt},
     };
     if (const auto found = named.find(name); found != named.end()) {
         return found->second;
@@ -325,6 +339,16 @@ sf::Keyboard::Key Window::keyFromName(const std::string &name) {
     return sf::Keyboard::Key::Unknown;
 }
 
+void Window::film(const std::filesystem::path &file, float step) {
+    film_.open(file, std::ios::binary);
+    if (!film_) {
+        throw std::runtime_error("cannot write the film: " + file.string());
+    }
+    filmStep_ = step;
+    filmTime_ = 0.f;
+    window_.setFramerateLimit(0);
+}
+
 void Window::loadScript(const std::filesystem::path &file) {
     std::ifstream in(file);
     if (!in) {
@@ -342,7 +366,7 @@ void Window::advanceScript() {
         scriptClock_.restart();
         scriptClockStarted_ = true;
     }
-    const float now = scriptClock_.getElapsedTime().asSeconds();
+    const float now = filming() ? filmTime_ : scriptClock_.getElapsedTime().asSeconds();
     while (scriptPos_ < script_.size() && script_[scriptPos_].time <= now) {
         const ScriptEvent event = script_[scriptPos_];
         scriptPos_ += 1;
@@ -405,6 +429,15 @@ void Window::endDraw() {
     if (!pendingShot_.empty()) {
         takeScreenshot(pendingShot_);
         pendingShot_.clear();
+    }
+    if (filming()) {
+        sf::Texture texture(window_.getSize());
+        texture.update(window_);
+        const sf::Image image = texture.copyToImage();
+        const sf::Vector2u size = image.getSize();
+        film_.write(reinterpret_cast<const char *>(image.getPixelsPtr()),
+                    static_cast<std::streamsize>(size.x) * static_cast<std::streamsize>(size.y) * 4);
+        filmTime_ += filmStep_;
     }
     window_.display();
 }

@@ -19,7 +19,7 @@ struct DataError : std::runtime_error {
 // Presentation only (V11): where the camera opens. It stays out of ScenarioDef, so the rules core never sees it.
 // The zoom range matches the camera's 1x to 4x.
 inline constexpr float kOpeningZoomMin = 1.f;
-inline constexpr float kOpeningZoomMax = 4.f;
+inline constexpr float kOpeningZoomMax = 12.f;
 
 struct OpeningView {
     float zoom = 1.f;

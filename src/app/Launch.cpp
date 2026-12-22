@@ -57,6 +57,8 @@ LaunchOptions parseLaunch(int argc, char **argv) {
             options.script = std::filesystem::absolute(requireValue(argc, argv, i));
         } else if (arg == "--data-root") {
             options.dataRoot = std::filesystem::absolute(requireValue(argc, argv, i));
+        } else if (arg == "--film") {
+            options.film = std::filesystem::absolute(requireValue(argc, argv, i));
         } else if (arg == "--dump-atlas") {
             options.dumpAtlas = std::filesystem::absolute(requireValue(argc, argv, i));
         } else if (arg == "--start-view") {

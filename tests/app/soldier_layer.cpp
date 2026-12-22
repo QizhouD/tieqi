@@ -1,4 +1,4 @@
-#include "app/Formation.h"
+#include "app/SoldierLayer.h"
 #include "core/rules/Constants.h"
 #include "core/sim/Battle.h"
 #include "data/Load.h"
@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <vector>
@@ -42,9 +43,9 @@ void script(Battle &battle) {
     }
 }
 
-std::vector<Soldier> drawn(const FormationLayer &layer, const Battle &battle, float alpha) {
-    std::vector<Soldier> soldiers;
-    layer.layout(battle, alpha, 0.f, soldiers);
+std::vector<SoldierPose> drawn(const SoldierLayer &layer, const Battle &battle, float alpha) {
+    std::vector<SoldierPose> soldiers;
+    layer.layout(battle, alpha, soldiers);
     return soldiers;
 }
 
@@ -54,7 +55,7 @@ TEST_CASE("the soldier layer leaves the battle unchanged") {
     const GameData data = loadByeok();
     Battle plain = scriptedBattle(data);
     Battle watched = scriptedBattle(data);
-    FormationLayer layer;
+    SoldierLayer layer;
     for (int tick = 0; tick < 400; ++tick) {
         script(plain);
         script(watched);
@@ -74,7 +75,7 @@ TEST_CASE("soldiers reach the same state at the same tick whatever the frame pac
     // paused game draws without ticking. Only ticks advance the soldiers.
     const auto run = [&](int pattern) {
         Battle battle = scriptedBattle(data);
-        FormationLayer layer;
+        SoldierLayer layer;
         int frame = 0;
         while (battle.tick() < 360) {
             const int ticks = pattern == 0 ? 1 : pattern == 1 ? (frame % 3 == 0 ? 0 : 1) : 1 + frame % 8;
@@ -99,7 +100,7 @@ TEST_CASE("soldiers reach the same state at the same tick whatever the frame pac
 TEST_CASE("soldiers move continuously, fall where the fighting is, and stay near the rules box") {
     const GameData data = loadByeok();
     Battle battle = scriptedBattle(data);
-    FormationLayer layer;
+    SoldierLayer layer;
     const float margin = layer.tuning().clampOutside;
     float biggestJump = 0.f;
     std::uint32_t jumpTick = 0;
@@ -109,8 +110,8 @@ TEST_CASE("soldiers move continuously, fall where the fighting is, and stay near
         battle.step();
         const std::vector<Event> events = battle.drainEvents();
         layer.tick(battle, events);
-        const std::vector<Soldier> before = drawn(layer, battle, 0.f);
-        const std::vector<Soldier> after = drawn(layer, battle, 1.f);
+        const std::vector<SoldierPose> before = drawn(layer, battle, 0.f);
+        const std::vector<SoldierPose> after = drawn(layer, battle, 1.f);
         REQUIRE(before.size() == after.size());
         for (std::size_t i = 0; i < after.size(); ++i) {
             const Vec2 step = after[i].pos - before[i].pos;
@@ -118,6 +119,9 @@ TEST_CASE("soldiers move continuously, fall where the fighting is, and stay near
                 biggestJump = std::hypot(step.x, step.y);
                 jumpTick = battle.tick();
                 jumpUnit = after[i].unit;
+            }
+            if (after[i].unit == kNoUnit) {
+                continue; // a bolting horse or a man whose unit is no more
             }
             const Unit &unit = battle.unit(after[i].unit);
             if (!unit.contacts.empty() || unit.state != UnitState::Steady || !layer.settled(unit.id)) {
@@ -144,14 +148,14 @@ TEST_CASE("soldiers move continuously, fall where the fighting is, and stay near
 TEST_CASE("clicking a soldier picks its unit") {
     const GameData data = loadByeok();
     Battle battle = scriptedBattle(data);
-    FormationLayer layer;
+    SoldierLayer layer;
     for (int tick = 0; tick < 20; ++tick) {
         script(battle);
         battle.step();
         const std::vector<Event> events = battle.drainEvents();
         layer.tick(battle, events);
     }
-    const std::vector<Soldier> soldiers = drawn(layer, battle, 1.f);
+    const std::vector<SoldierPose> soldiers = drawn(layer, battle, 1.f);
     REQUIRE_FALSE(soldiers.empty());
     for (std::size_t i = 0; i < soldiers.size(); i += 7) {
         CHECK(layer.pick(battle, soldiers[i].pos, 0.5f, 1.f) == soldiers[i].unit);
@@ -162,7 +166,7 @@ TEST_CASE("clicking a soldier picks its unit") {
 TEST_CASE("looseness rises with disorder") {
     const GameData data = loadByeok();
     const Battle battle = scriptedBattle(data);
-    const FormationTuning tuning;
+    const SoldierTuning tuning;
     Unit unit = battle.unit(*battle.sceneUnit("liaodong_center"));
     const float steady = unitLooseness(battle, unit, tuning);
     unit.state = UnitState::Wavering;
@@ -172,3 +176,79 @@ TEST_CASE("looseness rises with disorder") {
     CHECK(unitLooseness(battle, unit, tuning) == doctest::Approx(1.f));
 }
 
+TEST_CASE("soldiers pick their own opponents, and few crowd on one enemy") {
+    const GameData data = loadByeok();
+    Battle battle = scriptedBattle(data);
+    SoldierLayer layer;
+    std::size_t most = 0;
+    int cues[8] = {};
+    for (int tick = 0; tick < 700; ++tick) {
+        script(battle);
+        battle.step();
+        layer.tick(battle, battle.drainEvents());
+        most = std::max(most, layer.duelling());
+        for (const SoldierCue &cue : layer.cues()) {
+            cues[static_cast<int>(cue.type)] += 1;
+        }
+    }
+    CHECK(most > 30);
+    // Guns go off one by one, blades are parried, blows land, men fall, horses run people over and shy.
+    CHECK(cues[static_cast<int>(SoldierCue::Type::Shot)] > 60);
+    CHECK(cues[static_cast<int>(SoldierCue::Type::Clash)] > 40);
+    CHECK(cues[static_cast<int>(SoldierCue::Type::Wound)] > 40);
+    CHECK(cues[static_cast<int>(SoldierCue::Type::Trample)] > 5);
+    CHECK(cues[static_cast<int>(SoldierCue::Type::Death)] == static_cast<int>(layer.bodies().size()));
+}
+
+TEST_CASE("the rules decide how many fall; the soldiers only decide who") {
+    const GameData data = loadByeok();
+    Battle battle = scriptedBattle(data);
+    SoldierLayer layer;
+    int late = 0;
+    for (int tick = 0; tick < 900; ++tick) {
+        script(battle);
+        battle.step();
+        layer.tick(battle, battle.drainEvents());
+        for (const Unit &unit : battle.units()) {
+            const auto shown = static_cast<int>(layer.soldiersOf(unit.id));
+            if (unit.state == UnitState::Gone) {
+                CHECK(shown == 0);
+                continue;
+            }
+            const int due = soldierCount(battle.typeOf(unit), unit.men);
+            // Never fewer than the rules allow, and only briefly more, until a blow or ball claims them.
+            CHECK(shown >= due);
+            late = std::max(late, shown - due);
+        }
+    }
+    CHECK(late <= 20);
+}
+
+TEST_CASE("a volley is fired man by man, not all at once") {
+    const GameData data = loadByeok();
+    Battle battle = scriptedBattle(data);
+    SoldierLayer layer;
+    std::vector<int> shotsPerTick;
+    int since = -1;
+    for (int tick = 0; tick < 400 && since < 12; ++tick) {
+        script(battle);
+        battle.step();
+        const std::vector<Event> events = battle.drainEvents();
+        layer.tick(battle, events);
+        for (const Event &event : events) {
+            if (event.type == Event::Type::TeppoVolley && since < 0) {
+                since = 0;
+            }
+        }
+        if (since >= 0) {
+            since += 1;
+            int shots = 0;
+            for (const SoldierCue &cue : layer.cues()) {
+                shots += cue.type == SoldierCue::Type::Shot && cue.side == Side::Jp ? 1 : 0;
+            }
+            shotsPerTick.push_back(shots);
+        }
+    }
+    REQUIRE(since > 0);
+    CHECK(std::count_if(shotsPerTick.begin(), shotsPerTick.end(), [](int n) { return n > 0; }) >= 4);
+}

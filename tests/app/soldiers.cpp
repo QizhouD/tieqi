@@ -31,7 +31,7 @@ const Unit &named(const Battle &battle, const char *id) { return battle.unit(*ba
 
 } // namespace
 
-TEST_CASE("one soldier stands for 10 cavalry or 20 infantry, at most 60") {
+TEST_CASE("one soldier stands for 10 men of either arm, at most 60") {
     const GameData data = loadByeok();
     const Battle battle = makeBattle(data);
     const UnitType &jiading = battle.typeOf(named(battle, "jiading_left"));
@@ -43,7 +43,7 @@ TEST_CASE("one soldier stands for 10 cavalry or 20 infantry, at most 60") {
     CHECK(soldierCount(jiading, 400.f) == 40);
     CHECK(soldierCount(jiading, 391.f) == 40);
     CHECK(soldierCount(jiading, 2000.f) == kMaxSoldiersPerUnit);
-    CHECK(soldierCount(teppo, 500.f) == 25);
+    CHECK(soldierCount(teppo, 500.f) == 50);
     CHECK(soldierCount(teppo, 3.f) == 1);
     CHECK(soldierCount(teppo, 0.f) == 0);
 }

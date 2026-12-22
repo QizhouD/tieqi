@@ -22,7 +22,7 @@
       "additionalProperties": false,
       "required": ["zoom", "focus"],
       "properties": {
-        "zoom": { "type": "number", "minimum": 1, "maximum": 4 },
+        "zoom": { "type": "number", "minimum": 1, "maximum": 12 },
         "focus": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
       }
     }

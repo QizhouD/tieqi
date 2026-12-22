@@ -23,6 +23,9 @@ struct LaunchOptions {
     bool perf = false;
     std::optional<std::uint32_t> freezeAt;
     StartView startView = StartView::Opening;
+    // Films the run: every frame advances 1/30 s whatever the machine manages, and is appended to this file (or
+    // pipe) as raw RGBA pixels of the window.
+    std::filesystem::path film;
     // Writes the placeholder soldier atlas to this PNG and exits, as a template for artists.
     std::filesystem::path dumpAtlas;
 };

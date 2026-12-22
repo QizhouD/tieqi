@@ -431,7 +431,7 @@ void MapView::addScar(Vec2 pos, float ratio) {
         const float px = pos.x + (unit(scarRng_) - 0.5f) * 20.f;
         const float py = pos.y + (unit(scarRng_) - 0.5f) * 14.f;
         const float rr = 6.f + unit(scarRng_) * 8.f * std::min(2.f, ratio);
-        drawBlob(scars_, blob_, {px, py}, rr, rgba(92, 62, 36, 0.13f));
+        drawBlob(scars_, blob_, {px, py}, rr, rgba(92, 62, 36, 0.08f));
     }
     scars_.display();
 }
