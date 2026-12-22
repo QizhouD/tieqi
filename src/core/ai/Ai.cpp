@@ -172,6 +172,9 @@ void Battle::aiThink() {
             }
         }
         const UnitType &type = typeOf(unit);
+        if (scenario_.ai.doctrine == AiDoctrine::Terrain && holdGround(unit, ming, japanese)) {
+            continue;
+        }
         if (type.ai == AiRole::Gunner) {
             const Unit *focus = nearestMing(*this, unit, true);
             if (focus == nullptr) {

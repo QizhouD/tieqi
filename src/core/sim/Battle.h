@@ -79,6 +79,15 @@ class Battle {
     void apply(const Command &cmd);
     void devSpawn(const Command &cmd);
     void aiThink();
+    bool holdGround(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
+    void holdLeader(Unit &unit, std::span<const UnitId> japanese);
+    void holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
+    bool mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const;
+    Vec2 choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
+                    std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    float marchHeading(const Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    bool outnumbers(const Unit &unit, const Unit &target, std::span<const UnitId> ming,
+                    std::span<const UnitId> japanese) const;
     void advancePhase();
     void spawnGroup(const std::string &groupId);
     void checkVictory();
@@ -128,6 +137,7 @@ class Battle {
     std::vector<UnitId> vanguardIds_;
     bool vanAggro_ = false;
     bool warned_ = false;
+    bool grandAssault_ = false;
     std::uint32_t mainAt_ = 0;
     std::uint32_t phase2At_ = 0;
     std::uint32_t phase3At_ = 0;

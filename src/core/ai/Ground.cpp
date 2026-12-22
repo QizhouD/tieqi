@@ -1,0 +1,426 @@
+// The terrain doctrine: hold good ground, receive charges in place, strike only what is spent and close, and advance by
+// bounds from one piece of ground to the next. The grand assault hands the units back to the pursuit logic in Ai.cpp.
+
+#include "core/ai/Ground.h"
+
+#include "core/ai/Ai.h"
+#include "core/math/Geometry.h"
+#include "core/rules/Combat.h"
+#include "core/rules/Terrain.h"
+#include "core/sim/Battle.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace tq {
+namespace {
+
+bool fighting(const Unit &unit) { return unit.state == UnitState::Steady || unit.state == UnitState::Wavering; }
+
+float distance(Vec2 from, Vec2 to) {
+    const Vec2 delta = to - from;
+    return std::sqrt(dot(delta, delta));
+}
+
+float bearing(Vec2 from, Vec2 to) { return std::atan2(to.y - from.y, to.x - from.x); }
+
+Vec2 heading(float angle) { return {std::cos(angle), std::sin(angle)}; }
+
+void order(Unit &unit, Order::Type type) {
+    unit.order = {};
+    unit.order.type = type;
+}
+
+void stand(Unit &unit, float face) {
+    order(unit, Order::Type::Hold);
+    unit.order.face = face;
+}
+
+void march(Unit &unit, Vec2 point, float face) {
+    order(unit, Order::Type::Move);
+    unit.order.point = point;
+    unit.order.face = face;
+}
+
+void strike(Unit &unit, UnitId target) {
+    order(unit, Order::Type::Attack);
+    unit.order.target = target;
+    unit.stance = AiStance::Counter;
+}
+
+float standoffOf(AiRole role) {
+    switch (role) {
+    case AiRole::Gunner:
+        return kAiStandGun;
+    case AiRole::PikeLine:
+        return kAiStandPike;
+    default:
+        return kAiStandShock;
+    }
+}
+
+float leashOf(AiRole role) { return role == AiRole::PikeLine ? kAiLeashPike : kAiLeashShock; }
+
+bool advancing(const Unit &unit) { return unit.order.type == Order::Type::Move && unit.stance == AiStance::Bound; }
+
+} // namespace
+
+float groundCover(const MapDef &map, Vec2 point, float toward, bool guns) {
+    const Terrain own = terrainAt(map, point);
+    const auto charge = [&](float angle) {
+        const Terrain rider = terrainAt(map, point + heading(angle) * kAiPostReach);
+        float factor = own == Terrain::Paddy || rider == Terrain::Paddy ? kChargePaddy : 1.f;
+        if (own == Terrain::Hill && rider != Terrain::Hill) {
+            factor *= kChargeUphill;
+        }
+        return 1.f - factor;
+    };
+    float cover = kAiPostFront * charge(toward) + kAiPostFlank * charge(toward - kAiPostFlankAngle) +
+                  kAiPostFlank * charge(toward + kAiPostFlankAngle);
+    if (guns) {
+        float slowed = 0.f;
+        for (int i = 1; i <= kAiPostFieldSamples; ++i) {
+            const Vec2 ahead = point + heading(toward) * (kAiPostFieldStep * static_cast<float>(i));
+            slowed += std::max(0.f, 1.f - terrainSpeed(UnitClass::Cavalry, terrainAt(map, ahead)));
+        }
+        cover += kAiPostField * slowed / static_cast<float>(kAiPostFieldSamples);
+        if (own == Terrain::Paddy) {
+            cover -= kAiPostWetGun;
+        }
+    }
+    return cover;
+}
+
+bool chargesAt(const Unit &rider, const Unit &self) {
+    return rider.charging && distance(rider.pos, self.pos) < kAiBraceMeters &&
+           std::fabs(angDiff(bearing(rider.pos, self.pos), rider.facing)) < kAiBraceArc;
+}
+
+// The best ground within radius of the anchor, less the walk to it. Posts keep clear of the rest of the line, and the
+// nearest Ming unit able to fight stays between standoff and reach away.
+Vec2 Battle::choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
+                        std::span<const UnitId> ming, std::span<const UnitId> japanese) const {
+    const bool guns = typeOf(unit).ai == AiRole::Gunner;
+    Vec2 best = anchor;
+    float bestScore = 0.f;
+    bool found = false;
+    const int steps = static_cast<int>(radius / kAiPostStep);
+    for (int row = -steps; row <= steps; ++row) {
+        for (int col = -steps; col <= steps; ++col) {
+            const Vec2 offset = Vec2{static_cast<float>(col), static_cast<float>(row)} * kAiPostStep;
+            const Vec2 point = anchor + offset;
+            const float walk = std::sqrt(dot(offset, offset));
+            if (walk > radius || point.x < kOrderEdge || point.y < kOrderEdge ||
+                point.x > scenario_.map.width - kOrderEdge || point.y > scenario_.map.height - kOrderEdge) {
+                continue;
+            }
+            float nearest = -1.f;
+            float toward = -std::numbers::pi_v<float> / 2.f;
+            for (UnitId id : ming) {
+                if (!fighting(units_[id])) {
+                    continue;
+                }
+                const float gap = distance(point, units_[id].pos);
+                if (nearest < 0.f || gap < nearest) {
+                    nearest = gap;
+                    toward = bearing(point, units_[id].pos);
+                }
+            }
+            if (nearest >= 0.f && (nearest < standoff || nearest > reach)) {
+                continue;
+            }
+            const Vec2 ahead = heading(toward);
+            const Vec2 side{-ahead.y, ahead.x};
+            bool crowded = false;
+            for (UnitId id : japanese) {
+                const Unit &other = units_[id];
+                if (other.id == unit.id) {
+                    continue;
+                }
+                const Vec2 delta = (other.post ? *other.post : other.pos) - point;
+                if (std::fabs(dot(delta, side)) < kAiPostGapSide && std::fabs(dot(delta, ahead)) < kAiPostGapDepth) {
+                    crowded = true;
+                    break;
+                }
+            }
+            if (crowded) {
+                continue;
+            }
+            const float score = groundCover(scenario_.map, point, toward, guns) - kAiPostTravel * walk;
+            if (!found || score > bestScore) {
+                found = true;
+                best = point;
+                bestScore = score;
+            }
+        }
+    }
+    return best;
+}
+
+// Local superiority: the Japanese units close enough to help, this one included, are at least as many as the Ming units
+// close enough to help the target, and at least three.
+bool Battle::outnumbers(const Unit &unit, const Unit &target, std::span<const UnitId> ming,
+                        std::span<const UnitId> japanese) const {
+    int ours = 1;
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (other.id != unit.id && !typeOf(other).general && !other.isFragment && other.state == UnitState::Steady &&
+            distance(other.pos, target.pos) < kAiSallySupport) {
+            ours += 1;
+        }
+    }
+    int theirs = 0;
+    for (UnitId id : ming) {
+        if (fighting(units_[id]) && distance(units_[id].pos, target.pos) < kAiSallyGuard) {
+            theirs += 1;
+        }
+    }
+    return ours > theirs || (ours == theirs && ours >= kAiSallyUnits);
+}
+
+// Far from the enemy the line marches together. Close by, bounds alternate: guns and foot take turns, so one of them
+// always stands and covers the other, and whoever is farther back goes first.
+bool Battle::mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const {
+    if (gap > kAiMarchMeters) {
+        return true;
+    }
+    const bool guns = typeOf(unit).ai == AiRole::Gunner;
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (other.id == unit.id || typeOf(other).general || other.isFragment || other.vanguard != unit.vanguard ||
+            distance(other.pos, unit.pos) > kAiGroupMeters) {
+            continue;
+        }
+        if (!other.contacts.empty() || other.stance == AiStance::Brace) {
+            return false;
+        }
+        if ((typeOf(other).ai == AiRole::Gunner) == guns) {
+            continue;
+        }
+        if (advancing(other)) {
+            return false;
+        }
+        float otherGap = -1.f;
+        for (const Unit &rider : units_) {
+            if (rider.side == Side::Ming && fighting(rider)) {
+                const float reach = distance(other.pos, rider.pos);
+                otherGap = otherGap < 0.f ? reach : std::min(otherGap, reach);
+            }
+        }
+        const float stand = standoffOf(typeOf(other).ai);
+        if (otherGap > stand + kAiBoundSlop && otherGap - gap > kAiBoundLead) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Generals of the van stand behind the middle of the line they lead, clear of its rearmost company.
+void Battle::holdLeader(Unit &unit, std::span<const UnitId> japanese) {
+    Vec2 sum{};
+    Vec2 look{};
+    int count = 0;
+    const auto led = [&](const Unit &other) {
+        return !typeOf(other).general && !other.isFragment && other.vanguard == unit.vanguard &&
+               other.state == UnitState::Steady && distance(other.pos, unit.pos) < kAiGroupMeters;
+    };
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (led(other)) {
+            sum = sum + other.pos;
+            look = look + heading(other.facing);
+            count += 1;
+        }
+    }
+    if (count == 0 || (look.x == 0.f && look.y == 0.f)) {
+        stand(unit, unit.facing);
+        return;
+    }
+    const float face = std::atan2(look.y, look.x);
+    const Vec2 ahead = heading(face);
+    const Vec2 middle = sum * (1.f / static_cast<float>(count));
+    float rear = 0.f;
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (led(other)) {
+            rear = std::min(rear, dot(other.pos - middle, ahead));
+        }
+    }
+    const Vec2 place = middle + ahead * (rear - kAiLeaderBehind);
+    unit.post = place;
+    if (distance(unit.pos, place) > kAiLeaderSlop) {
+        march(unit, place, face);
+    } else {
+        stand(unit, face);
+    }
+}
+
+// From the middle of the unit's own line to the middle of the Ming army, so that a marching line stays parallel.
+float Battle::marchHeading(const Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) const {
+    Vec2 to{};
+    int targets = 0;
+    for (UnitId id : ming) {
+        if (fighting(units_[id])) {
+            to = to + units_[id].pos;
+            targets += 1;
+        }
+    }
+    Vec2 from{};
+    int marchers = 0;
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (other.vanguard == unit.vanguard && distance(other.pos, unit.pos) < kAiGroupMeters) {
+            from = from + other.pos;
+            marchers += 1;
+        }
+    }
+    if (targets == 0 || marchers == 0) {
+        return unit.facing;
+    }
+    return bearing(from * (1.f / static_cast<float>(marchers)), to * (1.f / static_cast<float>(targets)));
+}
+
+void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) {
+    const Unit *focus = nullptr;
+    float gap = 0.f;
+    bool threatened = false;
+    for (UnitId id : ming) {
+        const Unit &rider = units_[id];
+        if (!fighting(rider)) {
+            continue;
+        }
+        const float reach = distance(unit.pos, rider.pos);
+        if (focus == nullptr || reach < gap) {
+            focus = &rider;
+            gap = reach;
+        }
+        threatened = threatened || (rider.recoverSec <= 0.f && reach < kAiThreatMeters);
+    }
+    if (!unit.post) {
+        unit.post = choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese);
+    }
+    const float face = focus == nullptr ? unit.facing : bearing(unit.pos, focus->pos);
+    const bool pressing = !unit.vanguard || static_cast<float>(tick_) * kTickSeconds > scenario_.ai.vanguardHoldSec;
+    const float standoff = standoffOf(typeOf(unit).ai);
+    if (pressing && unit.stance != AiStance::Bound && distance(unit.pos, *unit.post) > kAiPostSlop) {
+        // The line is moving up anyway, so dig in here instead of walking back.
+        unit.post = threatened ? unit.pos : choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese);
+        unit.stance = AiStance::Bound;
+    }
+    const float away = distance(unit.pos, *unit.post);
+    if (away > kAiPostSlop && !threatened) {
+        if (unit.stance != AiStance::Bound) {
+            unit.stance = AiStance::Hold;
+        }
+        march(unit, *unit.post, face);
+        return;
+    }
+    if (pressing && focus != nullptr && gap > standoff + kAiBoundSlop && mayAdvance(unit, gap, japanese)) {
+        const float stride = std::min(kAiBoundMeters, gap - standoff);
+        const float way = gap > kAiMarchMeters ? marchHeading(unit, ming, japanese) : face;
+        const Vec2 anchor = unit.pos + heading(way) * stride;
+        const float reach = gap > kAiMarchMeters ? gap : gap - stride + kAiBoundSlop;
+        const Vec2 next = choosePost(unit, anchor, kAiBoundRadius, standoff - kAiBoundSlop, reach, ming, japanese);
+        if (distance(next, unit.pos) > kAiPostSlop) {
+            unit.post = next;
+            unit.stance = AiStance::Bound;
+            march(unit, next, face);
+            return;
+        }
+    }
+    unit.stance = AiStance::Hold;
+    stand(unit, face);
+}
+
+// Returns false when the unit belongs to the pursuit logic: in the grand assault, and for the main general.
+bool Battle::holdGround(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) {
+    const UnitType &type = typeOf(unit);
+    if (type.ai == AiRole::None || type.ai == AiRole::MainGeneral) {
+        return false;
+    }
+    const Unit *charger = nullptr;
+    float chargerGap = 0.f;
+    for (UnitId id : ming) {
+        const Unit &rider = units_[id];
+        const float gap = distance(unit.pos, rider.pos);
+        if (fighting(rider) && chargesAt(rider, unit) && (charger == nullptr || gap < chargerGap)) {
+            charger = &rider;
+            chargerGap = gap;
+        }
+    }
+    if (charger != nullptr && (!grandAssault_ || type.ai == AiRole::PikeLine)) {
+        unit.stance = AiStance::Brace;
+        stand(unit, bearing(unit.pos, charger->pos));
+        return true;
+    }
+    if (grandAssault_) {
+        unit.stance = AiStance::Assault;
+        unit.post.reset();
+        return false;
+    }
+    if (unit.state == UnitState::Wavering && unit.morale < capOf(unit, type) - kAiFallSlack) {
+        const Unit *near = nullptr;
+        float gap = 0.f;
+        for (UnitId id : ming) {
+            const float reach = distance(unit.pos, units_[id].pos);
+            if (fighting(units_[id]) && (near == nullptr || reach < gap)) {
+                near = &units_[id];
+                gap = reach;
+            }
+        }
+        if (near != nullptr && gap > kAiFallSafe) {
+            if (unit.stance != AiStance::FallBack) {
+                const Vec2 back = unit.pos - heading(bearing(unit.pos, near->pos)) * kAiFallMeters;
+                march(unit,
+                      {std::clamp(back.x, kOrderEdge, scenario_.map.width - kOrderEdge),
+                       std::clamp(back.y, kOrderEdge, scenario_.map.height - kOrderEdge)},
+                      bearing(unit.pos, near->pos));
+                unit.stance = AiStance::FallBack;
+            }
+            return true;
+        }
+    }
+    if (type.ai != AiRole::Gunner) {
+        const Vec2 home = unit.post.value_or(unit.pos);
+        const float leash = type.ai != AiRole::PikeLine && phase_ >= 2 ? kAiLeashPress : leashOf(type.ai);
+        const Unit *best = nullptr;
+        float bestScore = 0.f;
+        for (UnitId id : ming) {
+            const Unit &target = units_[id];
+            const bool current = unit.order.type == Order::Type::Attack && unit.order.target == id;
+            if (distance(home, target.pos) > leash * (current ? kAiLeashKeep : 1.f)) {
+                continue;
+            }
+            const bool sally = type.ai == AiRole::Shock && unit.state == UnitState::Steady &&
+                               (current || (unit.recoverSec <= 0.f && outnumbers(unit, target, ming, japanese)));
+            const bool open = sally || !fighting(target) || target.state == UnitState::Wavering ||
+                              target.recoverSec > 0.f || !target.contacts.empty() ||
+                              distance(unit.pos, target.pos) < kAiCloseMeters;
+            if (!open) {
+                continue;
+            }
+            float score = scoreTarget(unit, type, target, typeOf(target), units_, defs_);
+            if (current) {
+                score /= kAiSwitchKeep;
+            }
+            if (best == nullptr || score > bestScore) {
+                best = &target;
+                bestScore = score;
+            }
+        }
+        if (best != nullptr) {
+            strike(unit, best->id);
+            return true;
+        }
+    }
+    if (type.ai == AiRole::VanGeneral) {
+        unit.stance = AiStance::Hold;
+        holdLeader(unit, japanese);
+        return true;
+    }
+    holdPost(unit, ming, japanese);
+    return true;
+}
+
+} // namespace tq

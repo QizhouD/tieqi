@@ -71,10 +71,6 @@ bool isMoving(const Unit &unit) {
     return fighting(unit) && (unit.order.type == Order::Type::Move || unit.order.type == Order::Type::Attack);
 }
 
-float capOf(const Unit &unit, const UnitType &type) {
-    return type.morale * (kCapFloor + kCapMen * std::min(1.f, unit.men / type.men));
-}
-
 std::uint32_t ticksFromSeconds(float seconds) {
     return static_cast<std::uint32_t>(std::lround(static_cast<double>(seconds) / static_cast<double>(kTickSeconds)));
 }
@@ -240,6 +236,11 @@ std::uint64_t Battle::stateHash() const {
         mixBool(hash, unit.vanguard);
         mixBool(hash, unit.deploying);
         mixPod(hash, unit.origin);
+        mixBool(hash, unit.post.has_value());
+        if (unit.post) {
+            mixPod(hash, *unit.post);
+        }
+        mixPod(hash, unit.stance);
     }
     return hash;
 }
@@ -1196,6 +1197,7 @@ void Battle::advancePhase() {
         const auto general = sceneIds_.find(flow.phase3.grandAssault.general);
         const bool launched =
             general != sceneIds_.end() && general->second < units_.size() && fighting(units_[general->second]);
+        grandAssault_ = launched;
         if (launched) {
             const float added = flow.phase3.grandAssault.moraleAdd;
             const float over = flow.phase3.grandAssault.capOverType;

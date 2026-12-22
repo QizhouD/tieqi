@@ -15,7 +15,16 @@
     "deployment": { "type": "array" },
     "groups": { "type": "object" },
     "flow": { "type": "object" },
-    "ai": { "type": "object" },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vanguard_hold_sec", "vanguard_trigger_dist"],
+      "properties": {
+        "doctrine": { "enum": ["pursue", "terrain"] },
+        "vanguard_hold_sec": { "type": "number" },
+        "vanguard_trigger_dist": { "type": "number" }
+      }
+    },
     "result": { "type": "object" },
     "opening_view": {
       "type": "object",

@@ -14,6 +14,10 @@ float strengthOf(const Unit &unit, const UnitType &type) { return std::sqrt(unit
 
 } // namespace
 
+float capOf(const Unit &unit, const UnitType &type) {
+    return type.morale * (kCapFloor + kCapMen * std::min(1.f, unit.men / type.men));
+}
+
 ChargeDetail chargeCalc(const Unit &attacker, const UnitType &attackerType, const Unit &target,
                         const UnitType &targetType, Terrain attackerTerrain, Terrain targetTerrain, bool predict) {
     ChargeDetail detail;

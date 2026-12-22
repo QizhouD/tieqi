@@ -153,6 +153,27 @@ const char *stateKey(UnitState state) {
     return "state.steady";
 }
 
+// Null when the unit follows no terrain doctrine.
+const char *stanceKey(AiStance stance) {
+    switch (stance) {
+    case AiStance::Hold:
+        return "stance.hold";
+    case AiStance::Brace:
+        return "stance.brace";
+    case AiStance::Counter:
+        return "stance.counter";
+    case AiStance::Bound:
+        return "stance.bound";
+    case AiStance::FallBack:
+        return "stance.fall_back";
+    case AiStance::Assault:
+        return "stance.assault";
+    case AiStance::None:
+        return nullptr;
+    }
+    return nullptr;
+}
+
 const char *modKey(ModKind kind) {
     switch (kind) {
     case ModKind::Impact:
@@ -575,6 +596,9 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
     card.menText = groupNumber(std::lround(unit.men)) + " / " + groupNumber(std::lround(unit.maxMen));
     card.moraleFraction = std::clamp(unit.morale / 100.f, 0.f, 1.f);
     card.moraleText = groupNumber(std::lround(unit.morale));
+    if (const char *stance = stanceKey(unit.stance); stance != nullptr && fightingState(unit.state)) {
+        addTag(card.tags, strings.text(stance), TagInk::Plain);
+    }
     if (unit.charging) {
         addTag(card.tags, strings.text("tag.charging"), TagInk::Hot);
     }
@@ -640,6 +664,8 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
             } else {
                 addTag(card.tags, strings.text("tag.hold"), TagInk::Plain);
             }
+        } else if (unit.stance != AiStance::None) {
+            // The stance tag already says whether it holds or moves.
         } else if (unit.order.type == Order::Type::Move) {
             addTag(card.tags, strings.text("tag.moving"), TagInk::Plain);
         } else {

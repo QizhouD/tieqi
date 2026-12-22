@@ -77,7 +77,11 @@ struct FlowDef {
     std::vector<ReinforcementDef> reinforcements;
 };
 
+// Pursue is the prototype's AI: once released, every unit goes for the best target. Terrain holds ground first.
+enum class AiDoctrine : std::uint8_t { Pursue, Terrain };
+
 struct AiDef {
+    AiDoctrine doctrine = AiDoctrine::Pursue;
     float vanguardHoldSec = 0.f;
     float vanguardTriggerDist = 0.f;
 };

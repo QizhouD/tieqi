@@ -64,7 +64,7 @@
         "danger": { "after_phase2_sec": 160, "enemy_within": 220, "men_below": 0.7 } }
     ]
   },
-  "ai": { "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
+  "ai": { "doctrine": "terrain", "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
   "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
   "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }

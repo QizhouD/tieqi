@@ -136,6 +136,12 @@
     "float.momentum": "Momentum",
     "float.split": "Split",
 
+    "stance.hold": "Holding ground",
+    "stance.brace": "Bracing",
+    "stance.counter": "Counterattack",
+    "stance.bound": "Advancing",
+    "stance.fall_back": "Falling back",
+    "stance.assault": "Grand assault",
     "state.steady": "Steady",
     "state.wavering": "Wavering",
     "state.broken": "Broken",

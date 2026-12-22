@@ -1135,7 +1135,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
         "danger": { "after_phase2_sec": 160, "enemy_within": 220, "men_below": 0.7 } }
     ]
   },
-  "ai": { "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
+  "ai": { "doctrine": "terrain", "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
   "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
   "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }
@@ -1220,6 +1220,59 @@ Other unit names (zh-Hant): 家丁左營, 家丁右營, 遼騎左營, 遼騎中�
 The Japanese commander lives in the rules core (`src/core/ai/`), runs once every 10 ticks before unit movement, and changes the Orders of Japanese units directly. It does not go through the command queue and consumes no random numbers, so replays only need to record player commands. The Ming side has no AI; the "policies" that stand in for the player in the headless tool are described in "Tests and acceptance".
 
 Design intent: once the battle starts, the vanguard first holds its formation, giving the player time to observe and deploy; arquebusiers stop within range, form, and fire volleys; spears stay beside the arquebusiers; samurai hunt down wavering and routing units and prefer generals; the commander holds behind the main body; scattered remnants gather toward each other. The Japanese army is a respectable opponent, not a target that charges mindlessly.
+
+### Doctrines
+
+`ai.doctrine` in the scenario picks how the Japanese side fights:
+
+- `terrain`, used by Byeokjegwan since C8: hold good ground, receive charges in place, strike only what is spent and close, advance by bounds, and go all in only at the grand assault.
+- `pursue`, the default when the field is missing: the prototype's AI, described from "Global state" to "Shared actions". The prototype baseline and tick-by-tick comparison run on it.
+
+Both share the snapshot, the entry into the map, the regrouping of remnants, and the main body commander. Neither uses random numbers. Under `terrain` every unit able to fight, except the main body commander, then goes through this list each think; units in contact keep their order.
+
+```text
+holdGround(u)                                    first match wins; the action is stored in u.stance
+  1 brace       a Ming unit charging within 300 m whose bearing to u is within 0.5 rad of its facing
+                -> Hold, facing the charger. After the grand assault only spears still do this
+  2 assault     the grand assault was launched (phase 3, main body commander able to fight)
+                -> leave to the pursue rules below
+  3 fall back   u Wavering, morale < cap - 5, no Ming unit able to fight within 200 -> Move 90 m away from the nearest one
+  4 counter     not for gunners. The best scoreTarget among the open targets within the leash of u's post -> Attack
+                leash: spears 90, samurai and the vanguard general 150, or 220 from phase 2; x1.25 for the current target
+                open: cannot fight, Wavering, recoverSec > 0, in contact, closer than 85, or a samurai sally
+                sally: u is steady samurai with recoverSec 0 and has local superiority; kept once begun
+  5 lead        the vanguard general stands 50 m behind the rearmost steady company of his line
+  6 hold post   see below
+
+local superiority   ours  = u + steady Japanese companies (no generals, no remnants) within 150 of the target
+                    theirs = Ming units able to fight within 90 of the target, itself included
+                    ours > theirs, or ours == theirs >= 3
+```
+
+**Holding and advancing**
+
+```text
+no post yet -> post = best ground within 70 m
+pressing = not vanguard, or t > vanguard_hold_sec          (being attacked early does not release the line)
+threatened = a Ming unit able to fight with recoverSec 0 within 170
+pressing and pushed or drawn more than 12 m off the post -> new post here (exactly here if threatened)
+more than 12 m from the post and not threatened -> Move(post)
+pressing, nearest fighting Ming unit farther than standoff + 15, and it is u's turn -> bound of at most 90 m to the best
+                                                          ground within 50 m of that point -> Move(new post)
+otherwise Hold, facing the nearest Ming unit able to fight
+
+standoff            gunners 115 (inside the 131 m at which they hit a standing target), spears 95, others 135
+turn                farther than 300 m from the enemy everyone marches in parallel; closer, gunners and foot of the same line
+                    alternate, whoever is more than 60 m farther back goes first, and nobody advances while a neighbour
+                    within 300 m is fighting or bracing
+
+ground score at p   0.6 * front + 0.2 * left + 0.2 * right - 0.004 * metres walked, on a 10 m grid
+                    front, left, right: 1 - the paddy and uphill charge factors for a rider 24 m away at 0 and +-1.05 rad
+                    gunners add 0.5 * the mean slowing of cavalry over the 100 m in front, less 0.2 for standing in a paddy
+                    points are skipped when another post is within 68 m sideways and 36 m in depth
+```
+
+The AI therefore uses the same terrain factors that the player's charges are resolved with; no combat rule changed for it. The enemy unit card shows the current action as a tag (`stance.*`).
 
 ### Global state
 
@@ -1310,6 +1363,7 @@ approach(u, f, keep)
 | Vanguard general: support radius, follow distance, attack radius | 240 m, 55 m, 260 m | Constants.h |
 | Target weights | see scoreTarget | Constants.h |
 | Retargeting hysteresis | 0.7 | Constants.h |
+| Terrain doctrine: post, brace, leash, sally, fall back, bound | see "Doctrines" | Constants.h, `kAiPost*` to `kAiLeader*` |
 
 ### Debugging
 
@@ -1696,6 +1750,21 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 - Yang Yuan arrival tick is compared by quantiles as well. The prototype samples for passive are packed at 2003 and the port gives 2000, 3 ticks apart, which comes from accumulating 0.1 (warning, phase 2, and danger each 1 tick later). For this metric the port's median may be up to 4 ticks earlier than the prototype's median.
 - Phase 2 = that battle's warning tick + 200 (±2), and within 1000–1800.
 
+**Terrain doctrine (C8).** The table above is the `pursue` doctrine and still matches the prototype. Byeokjegwan ships with `terrain`; two more policies play against it. `raid`: every Ming company except the commander charges the nearest soft target, breaks away when spent, re-forms, and charges again. `wait`: does nothing. Both withdraw everyone 10 ticks after the exit opens. Seeds 1 to 100, recorded on 2026-12-22:
+
+| Policy | Doctrine | Major / minor / costly / defeat | Median end tick | Median share saved | Median Ming lost | Median Japanese lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| passive | pursue | 0 / 0 / 2 / 98 | 1615 | 0.00 | 972 | 423 |
+| passive | terrain | 0 / 3 / 34 / 63 | 2276 | 0.08 | 1399 | 435 |
+| scripted | pursue | 0 / 25 / 23 / 52 | 2283 | 0.25 | 1659 | 1116 |
+| scripted | terrain | 0 / 54 / 23 / 23 | 2266 | 0.43 | 1837 | 862 |
+| raid | pursue | 0 / 33 / 59 / 8 | 1075 | 0.30 | 1362 | 1508 |
+| raid | terrain | 0 / 40 / 51 / 9 | 1075 | 0.31 | 1359 | 1288 |
+| wait | pursue | 0 / 3 / 8 / 89 | 1615 | 0.00 | 964 | 422 |
+| wait | terrain | 0 / 28 / 70 / 2 | 1822 | 0.28 | 1101 | 398 |
+
+`tests/parity/baseline.cpp` checks both: `pursue` against the prototype, and `terrain` against its own record (scripted wins and commander fallen within 15 points, fewer Japanese losses than `pursue` under scripted and raid, and a median share saved below 0.35 for wait).
+
 ### Replays and determinism
 
 - State hash: FNV-1a over the raw bytes of every field of every unit in UnitId order. Running the same seed and command sequence for 3000 ticks twice gives identical hashes on every tick; a different seed must differ on some tick.
@@ -1706,7 +1775,7 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 
 ```text
 tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted
-            [--no-ai] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]
+            [--no-ai] [--doctrine pursue|terrain] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]
             [--events-out trace.jsonl]
 ```
 
@@ -1839,6 +1908,17 @@ Milestones: M1 the rules core is complete and passes parity; M2 a full battle ca
 
 - Do: `aiThink`, `scoreTarget`, `approach`, and `vanAggro` as in "AI spec"; an option on `Battle` to disable the AI.
 - Acceptance: each scoreTarget multiplier; arquebusiers advance, stop, and do not execute Attack; the vanguard general supports and follows; the commander's holding position; entering units taken over within 170 m; remnants gathering; retargeting hysteresis.
+
+### C8 Terrain doctrine for the Japanese AI
+
+- Why: the author found the enemy too simple in play: it only chased. It should use the ground to defend in place, with
+  several actions to choose from.
+- Do: `ai.doctrine` in the scenario; the `terrain` doctrine (hold ground, brace, counterattack on a leash, sally with
+  local superiority, advance by bounds, fall back, grand assault); the action as a tag on the enemy unit card and in the
+  dev AI tab; headless policies `raid` and `wait` and the `--doctrine` flag. Combat rules unchanged.
+- Acceptance: a test per action; the prototype baseline passes unchanged on `pursue`; a recorded baseline for `terrain`;
+  the author plays it.
+- Status: in review. See "Doctrines" in the AI spec.
 
 ### H1 Headless tool and replays
 

@@ -39,6 +39,7 @@ std::vector<AiIntent> aiIntents(const Battle &battle, const GameDefs &defs) {
         intent.role = selfType.ai;
         intent.order = self.order;
         intent.aggressive = !self.vanguard || battle.vanguardAggressive();
+        intent.stance = self.stance;
         for (const Unit &target : units) {
             if (target.side != Side::Ming || !alive(target)) {
                 continue;
@@ -93,6 +94,26 @@ const char *stateName(UnitState state) {
         return "gone";
     }
     return "gone";
+}
+
+const char *stanceName(AiStance stance) {
+    switch (stance) {
+    case AiStance::None:
+        return "none";
+    case AiStance::Hold:
+        return "hold";
+    case AiStance::Brace:
+        return "brace";
+    case AiStance::Counter:
+        return "counter";
+    case AiStance::Bound:
+        return "bound";
+    case AiStance::FallBack:
+        return "fall back";
+    case AiStance::Assault:
+        return "assault";
+    }
+    return "none";
 }
 
 const char *orderName(Order::Type type) {
@@ -163,6 +184,8 @@ std::vector<std::pair<std::string, std::string>> unitFields(const Battle &battle
     fields.emplace_back("vanguard", flag(unit.vanguard));
     fields.emplace_back("deploying", flag(unit.deploying));
     fields.emplace_back("origin", unit.origin == kNoUnit ? "-" : unitLabel(battle, unit.origin));
+    fields.emplace_back("post", unit.post ? point(*unit.post) : "-");
+    fields.emplace_back("stance", stanceName(unit.stance));
     return fields;
 }
 

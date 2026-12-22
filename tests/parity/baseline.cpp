@@ -78,7 +78,9 @@ std::vector<float> presentTicks(const std::vector<RunResult> &results, auto pick
 } // namespace
 
 TEST_CASE("slow full-battle baseline stays inside the published bands") {
-    const GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    // The prototype knows only this doctrine; the shipped one has its own bands below.
+    data.scenario.ai.doctrine = AiDoctrine::Pursue;
     std::vector<RunResult> passive;
     std::vector<RunResult> scripted;
     passive.reserve(100);
@@ -153,4 +155,37 @@ TEST_CASE("slow full-battle baseline stays inside the published bands") {
     INFO("scripted saved-rate median " << scriptedSaved);
     CHECK(scriptedSaved >= 0.04234489933961343);
     CHECK(scriptedSaved <= 0.4384374131301025);
+}
+
+TEST_CASE("slow terrain doctrine baseline: fewer Japanese losses, and waiting is no free win") {
+    GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    REQUIRE(data.scenario.ai.doctrine == AiDoctrine::Terrain);
+    const auto battles = [&](PolicyKind policy, AiDoctrine doctrine) {
+        data.scenario.ai.doctrine = doctrine;
+        std::vector<RunResult> results;
+        results.reserve(100);
+        for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+            RunRequest request;
+            request.seed = seed;
+            request.policy = policy;
+            results.push_back(runBattle(data, request));
+            CHECK_FALSE(results.back().timeout);
+            CHECK(results.back().finite);
+        }
+        return results;
+    };
+    const auto jpLost = [](const std::vector<RunResult> &results) {
+        return percentile(column(results, [](const RunResult &result) { return result.jpLost; }), 0.5);
+    };
+    const std::vector<RunResult> scripted = battles(PolicyKind::Scripted, AiDoctrine::Terrain);
+    const std::vector<RunResult> raid = battles(PolicyKind::Raid, AiDoctrine::Terrain);
+    const std::vector<RunResult> wait = battles(PolicyKind::Wait, AiDoctrine::Terrain);
+    CHECK(jpLost(scripted) < jpLost(battles(PolicyKind::Scripted, AiDoctrine::Pursue)));
+    CHECK(jpLost(raid) < jpLost(battles(PolicyKind::Raid, AiDoctrine::Pursue)));
+
+    // Recorded on 2026-12-22: 77 wins and 23 commanders fallen.
+    CHECK(std::abs(countWins(scripted) - 77) <= 15);
+    CHECK(std::abs(countCommanderKilled(scripted) - 23) <= 15);
+    // Sitting still until the road opens must cost the player: under a third of the army gets away.
+    CHECK(percentile(column(wait, [](const RunResult &result) { return result.savedRate; }), 0.5) < 0.35f);
 }

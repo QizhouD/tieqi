@@ -41,6 +41,9 @@ struct MeleeDetail {
     float defender = 1.f;
 };
 
+// Morale cannot recover past this; it falls with losses.
+float capOf(const Unit &unit, const UnitType &type);
+
 float meleePower(const Unit &unit, const UnitType &type, Terrain terrain);
 float pairMul(const Unit &left, const UnitType &leftType, const Unit &right, const UnitType &rightType);
 MeleeDetail meleeCalc(const Unit &attacker, const UnitType &attackerType, const Unit &target,

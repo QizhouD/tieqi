@@ -233,4 +233,48 @@ inline constexpr float kAiScorePikeGun = 1.7f;
 inline constexpr float kAiPikeGunMeters = 150.f;
 inline constexpr float kAiSwitchKeep = 0.7f;
 
+// Terrain doctrine: choosing ground.
+inline constexpr float kAiPostStep = 10.f;
+inline constexpr float kAiPostRadius = 70.f;
+inline constexpr float kAiPostTravel = 0.004f;
+inline constexpr float kAiPostReach = 24.f;
+inline constexpr float kAiPostFlankAngle = 1.05f;
+inline constexpr float kAiPostFront = 0.6f;
+inline constexpr float kAiPostFlank = 0.2f;
+inline constexpr float kAiPostField = 0.5f;
+inline constexpr float kAiPostFieldStep = 20.f;
+inline constexpr int kAiPostFieldSamples = 5;
+inline constexpr float kAiPostWetGun = 0.2f;
+inline constexpr float kAiPostGapSide = 68.f;
+inline constexpr float kAiPostGapDepth = 36.f;
+inline constexpr float kAiAnyReach = 1.0e6f;
+inline constexpr float kAiPostSlop = 12.f;
+// Terrain doctrine: receiving charges, limited counterattacks, falling back.
+inline constexpr float kAiBraceMeters = 300.f;
+inline constexpr float kAiBraceArc = 0.5f;
+inline constexpr float kAiThreatMeters = 170.f;
+inline constexpr float kAiLeashPike = 90.f;
+inline constexpr float kAiLeashShock = 150.f;
+inline constexpr float kAiLeashPress = 220.f;
+inline constexpr float kAiLeashKeep = 1.25f;
+inline constexpr float kAiCloseMeters = 85.f;
+inline constexpr float kAiFallSafe = 200.f;
+inline constexpr float kAiFallSlack = 5.f;
+inline constexpr float kAiFallMeters = 90.f;
+inline constexpr float kAiSallySupport = 150.f;
+inline constexpr float kAiSallyGuard = 90.f;
+inline constexpr int kAiSallyUnits = 3;
+// Terrain doctrine: advancing by bounds.
+inline constexpr float kAiBoundMeters = 90.f;
+inline constexpr float kAiBoundRadius = 50.f;
+inline constexpr float kAiBoundSlop = 15.f;
+inline constexpr float kAiBoundLead = 60.f;
+inline constexpr float kAiMarchMeters = 300.f;
+inline constexpr float kAiGroupMeters = 300.f;
+inline constexpr float kAiStandPike = 95.f;
+inline constexpr float kAiStandGun = 115.f;
+inline constexpr float kAiStandShock = 135.f;
+inline constexpr float kAiLeaderBehind = 50.f;
+inline constexpr float kAiLeaderSlop = 25.f;
+
 } // namespace tq

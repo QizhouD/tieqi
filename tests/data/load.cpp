@@ -169,6 +169,7 @@ TEST_CASE("byeokjegwan data matches the scenario file") {
     CHECK(scenario.flow.reinforcements[0].afterPhase3Sec == doctest::Approx(200.f));
     CHECK(scenario.flow.reinforcements[0].danger.enemyWithin == doctest::Approx(220.f));
     CHECK(scenario.flow.reinforcements[0].danger.menBelow == doctest::Approx(0.7f));
+    CHECK(scenario.ai.doctrine == AiDoctrine::Terrain);
     CHECK(scenario.ai.vanguardHoldSec == doctest::Approx(360.f));
     CHECK(scenario.ai.vanguardTriggerDist == doctest::Approx(200.f));
     CHECK(scenario.result.decisiveRate == doctest::Approx(0.6f));

@@ -136,6 +136,12 @@
     "float.momentum": "기세",
     "float.split": "분병",
 
+    "stance.hold": "고수",
+    "stance.brace": "방진 대기",
+    "stance.counter": "반격",
+    "stance.bound": "전진",
+    "stance.fall_back": "후퇴 정비",
+    "stance.assault": "총공격",
     "state.steady": "안정",
     "state.wavering": "동요",
     "state.broken": "붕괴",

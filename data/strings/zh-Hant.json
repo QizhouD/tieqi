@@ -136,6 +136,12 @@
     "float.momentum": "氣勢",
     "float.split": "分兵",
 
+    "stance.hold": "據守",
+    "stance.brace": "結陣迎擊",
+    "stance.counter": "反擊",
+    "stance.bound": "推進",
+    "stance.fall_back": "後撤整隊",
+    "stance.assault": "總攻",
     "state.steady": "穩定",
     "state.wavering": "動搖",
     "state.broken": "崩潰",

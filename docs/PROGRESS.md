@@ -41,6 +41,7 @@
 | V13 | Done | #42 | Keys work with a Chinese IME on: an unknown key event is read from its physical scancode, so W A S D and the letter hotkeys work while Microsoft Pinyin is active | Found by the author in the demo. Reproduced and verified on the real game by posting VK_PROCESSKEY key-downs with the key's scancode to the window: before, the frame did not change; after, the camera pans. Scripted runs never take this path, which is why V11's tests missed it |
 | V14 | Done | #43 | Fixes from play: the input method is detached from the game window on Windows (`src/app/Ime.cpp`, imm32), so W A S D opens no candidate list; the interface and player notes say units and medallions instead of pieces, with a new hold-Alt line (`ui.help.status`); each key press records Ctrl when it arrives, so Ctrl+A works within one slow frame; version 0.1.1 | Built and tested on Linux with the ci preset (GCC 13, warnings as errors, zero warnings): 147 cases passing including the slow baseline. Not checked with a real Microsoft Pinyin, left to the author. Perf not measured (no GPU there; no drawing or simulation change beyond one intro line). Rules core unchanged. New and changed text: zh-Hant, en, and ko drafts awaiting author review |
 | V15 | Done | #44 | Every soldier for himself: the group deformation of V5 is gone; each man keeps his own place, foe, strokes, nerve, and death (`SoldierLayer`); rendered figure sheet with 15 clips and 16 headings (`tools/figures`); shots, smoke, sparks, ink, dust, and dropped weapons per man (`CombatFx`); positional battle sounds (`BattleSounds`, `Soundscape`); one soldier per 10 infantry; zoom up to 12×; `--film` | Built and tested on Linux with the ci preset (GCC 13, zero warnings) and the dev preset (DevTools): 156 cases passing including the slow baseline, unchanged. Whole seed-1 replay at 2× in a software renderer (no GPU here), side by side with main: mean 74.0 ms against 70.5 ms a frame, p95 91.2 ms against 85.9 ms; a real GPU was not measured. Watched as film and screenshots; played by the author on Windows, who found the horse and human sounds wrong; those are now CC0 recordings, checked by spectrogram and level only. Rules core unchanged |
+| C8 | In review | | Terrain doctrine for the Japanese AI: hold good ground, brace against charges, counterattack on a leash, sally with local superiority, advance by bounds, fall back when shaken, all in only at the grand assault. `ai.doctrine` picks `terrain` (Byeokjegwan) or `pursue` (the prototype's AI, default). The enemy card shows the current action. Headless policies `raid` and `wait`, flag `--doctrine` | Combat rules and unit values unchanged. On `pursue`, the CSVs of seeds 1 to 100 with passive and scripted are byte-for-byte those of main. On `terrain` the scripted policy wins 77 of 100 (48 before) while the Ming lose more men and the Japanese fewer; difficulty is left to the author. Replays saved before this card diverge, because the scenario's AI changed. New strings `stance.*`: zh-Hant, en, and ko drafts awaiting author review |
 
 M5 soldier atlas (2026-11-07, #35): ten procedural Blender figures now replace all 720
 placeholder figure cells in `assets/textures/soldiers/soldiers.png`. Four family scripts share geometry, rigid-part
@@ -55,7 +56,13 @@ strike frames only in melee, so that needs a presentation-code change in a later
 
 The source language check (`tools/check_source_language.py`) scans src, tests, tools, cmake, CMakeLists.txt, .github/workflows, and .gitignore. tools/parity/anchors.json holds Chinese snippets used to match the prototype and is excluded; node_modules and tools/parity/work are skipped too.
 
-## Stopped here: V15 merged, played and accepted by the author (2026-12-22)
+## Stopped here: C8, waiting for the author to play it (2026-12-22)
+
+C8 changes how the enemy fights, so battle results move on purpose, which is a stop condition in `docs/AGENT_LOOP.md`.
+Suggested next step: play two or three battles, then decide whether the enemy should press harder. The first knobs are
+`vanguard_hold_sec` in the scenario, `kAiLeashShock` and `kAiLeashPress` (how far the samurai go), and `kAiBoundMeters`.
+
+## Earlier stop: V15 merged, played and accepted by the author (2026-12-22)
 
 The author played the build on Windows, asked for new horse and human sounds, and accepted them. Still open: the frame rate on
 a real graphics card was not reported. Every parameter of the soldiers is on the Soldiers tab of the dev panel.

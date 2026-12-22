@@ -8,6 +8,9 @@
 
 namespace tq {
 
+// What the terrain doctrine has a unit doing. None under the pursue doctrine and for the Ming.
+enum class AiStance : std::uint8_t { None, Hold, Brace, Counter, Bound, FallBack, Assault };
+
 struct Unit {
     UnitId id = kNoUnit;
     std::uint16_t type = 0;
@@ -48,6 +51,9 @@ struct Unit {
     bool vanguard = false;
     bool deploying = false;
     UnitId origin = kNoUnit;
+    // The ground this unit defends, chosen by the terrain doctrine.
+    std::optional<Vec2> post;
+    AiStance stance = AiStance::None;
 };
 
 enum class NameSuffix : std::uint8_t { None, Remnant, Detachment, Combined };
