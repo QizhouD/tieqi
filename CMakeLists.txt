@@ -66,7 +66,11 @@ add_executable(tieqi
     src/app/Soldiers.cpp
     src/app/SoldierAtlas.cpp
     src/app/SoldierView.cpp
-    src/app/Formation.cpp
+    src/app/SoldierLayer.cpp
+    src/app/FigureSheet.cpp
+    src/app/CombatFx.cpp
+    src/app/Soundscape.cpp
+    src/app/BattleSounds.cpp
     src/app/Crests.cpp
     src/app/MingFlags.cpp)
 target_link_libraries(tieqi PRIVATE tq_core tq_data SFML::Graphics SFML::Audio)
@@ -112,6 +116,16 @@ add_executable(tq_headless
 target_link_libraries(tq_headless PRIVATE tq_core tq_data)
 tq_apply_warnings(tq_headless)
 
+# The offline figure renderer (V15). Not part of the default build: run it only to redraw the soldiers.
+find_package(Threads REQUIRED)
+add_executable(tq_figures EXCLUDE_FROM_ALL
+    tools/figures/main.cpp
+    tools/figures/Figures.cpp
+    tools/figures/Render.cpp)
+target_include_directories(tq_figures PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(tq_figures PRIVATE SFML::Graphics nlohmann_json::nlohmann_json Threads::Threads)
+tq_apply_warnings(tq_figures)
+
 if(TQ_BUILD_TESTS)
     enable_testing()
     add_executable(tq_tests
@@ -140,7 +154,8 @@ if(TQ_BUILD_TESTS)
         tests/app/map_detail.cpp
         tests/app/soldiers.cpp
         tests/app/unitcard.cpp
-        tests/app/soldier_formation.cpp
+        tests/app/soldier_layer.cpp
+        tests/app/figures.cpp
         src/app/MapDetail.cpp
         src/app/TextCache.cpp
         src/app/dev/Intent.cpp
@@ -151,11 +166,14 @@ if(TQ_BUILD_TESTS)
         src/app/Script.cpp
         src/app/Soldiers.cpp
         src/app/MingFlags.cpp
-        src/app/Formation.cpp
+        src/app/SoldierLayer.cpp
+        src/app/FigureSheet.cpp
+        src/app/CombatFx.cpp
+        src/app/BattleSounds.cpp
         src/app/Synth.cpp
         tools/headless/Policy.cpp
         tools/headless/Run.cpp)
-    target_link_libraries(tq_tests PRIVATE tq_core tq_data doctest::doctest SFML::Graphics)
+    target_link_libraries(tq_tests PRIVATE tq_core tq_data doctest::doctest SFML::Graphics SFML::Audio)
     file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" TQ_SOURCE_DIR_FWD)
     target_compile_definitions(tq_tests PRIVATE "TQ_SOURCE_DIR=\"${TQ_SOURCE_DIR_FWD}\""
                                                 "TQ_PROJECT_VERSION=\"${PROJECT_VERSION}\"")

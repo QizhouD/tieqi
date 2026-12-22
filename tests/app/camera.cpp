@@ -50,7 +50,7 @@ TEST_CASE("zoom 1 places the map exactly as before") {
     CHECK(ignored.originY == plain.originY);
 }
 
-TEST_CASE("wheel zoom keeps the world point under the cursor and stays within 1 to 4") {
+TEST_CASE("wheel zoom keeps the world point under the cursor and stays within the zoom range") {
     // Near the centre, so the zoomed view is not pushed back by the map edge.
     const Vec2 cursor{600.f, 500.f};
     const Vec2 before = worldFromLogical(cursor.x, cursor.y, kMapW, kMapH);
@@ -60,7 +60,7 @@ TEST_CASE("wheel zoom keeps the world point under the cursor and stays within 1 
     CHECK(after.x == doctest::Approx(before.x).epsilon(1e-4));
     CHECK(after.y == doctest::Approx(before.y).epsilon(1e-4));
 
-    CHECK(zoomAround(twice, 10.f, cursor.x, cursor.y, kMapW, kMapH).level == doctest::Approx(kMaxZoom));
+    CHECK(zoomAround(twice, 100.f, cursor.x, cursor.y, kMapW, kMapH).level == doctest::Approx(kMaxZoom));
     const Zoom out = zoomAround(twice, 0.1f, cursor.x, cursor.y, kMapW, kMapH);
     CHECK(out.level == doctest::Approx(kMinZoom));
     CHECK_FALSE(out.focus.has_value());

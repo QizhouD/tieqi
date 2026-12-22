@@ -2,17 +2,20 @@
 
 #include "app/AudioManager.h"
 #include "app/CameraControl.h"
-#include "app/Formation.h"
+#include "app/CombatFx.h"
 #include "app/Effects.h"
+#include "app/FigureSheet.h"
 #include "app/Hud.h"
 #include "app/Languages.h"
 #include "app/Launch.h"
 #include "app/MapView.h"
+#include "app/MingFlags.h"
 #include "app/Orders.h"
 #include "app/ResourceManager.h"
 #include "app/SoldierAtlas.h"
-#include "app/MingFlags.h"
+#include "app/SoldierLayer.h"
 #include "app/SoldierView.h"
+#include "app/Soundscape.h"
 #include "app/TextCache.h"
 #include "app/TextStyle.h"
 #include "app/UnitView.h"
@@ -39,6 +42,7 @@ class App {
 
   private:
     void stepSim();
+    Listener listener() const;
     void drawFrame();
     void handleInput();
     void panCamera(float realSeconds);
@@ -75,9 +79,13 @@ class App {
     SoldierAtlas soldierAtlas_;
     MingFlags mingFlags_;
     SoldierView soldierView_;
-    // Soldiers with state (V5); advanced once per simulation tick.
-    FormationLayer formation_;
-    FormationTuning formationTuning_;
+    FigureSheet figures_;
+    // Every soldier acting for himself (V15); advanced once per simulation tick.
+    SoldierLayer soldiers_;
+    SoldierTuning soldierTuning_;
+    CombatFx combatFx_;
+    Soundscape soundscape_;
+    std::vector<SoldierPose> poses_;
     // Finished unit portraits found at startup, by unit type id (V4).
     std::map<std::string, const sf::Texture *> portraits_;
     // Presentation time for soldier animation; stops while paused, during hit-stop, and when frozen.

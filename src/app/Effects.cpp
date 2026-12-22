@@ -131,7 +131,9 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
             const float ratio = event.value;
             shake_ = impactShakePx(ratio, reducedMotion);
             hitStop_ = impactHitStopSec(ratio, reducedMotion);
-            const int count = nearFxCount(impactDustCount(ratio), blend);
+            // Up close the soldiers' own hooves and falls raise the dust and clods (CombatFx).
+            const bool close = blend >= 1.f;
+            const int count = close ? 0 : nearFxCount(impactDustCount(ratio), blend);
             for (int i = 0; i < count; ++i) {
                 Item dust;
                 dust.kind = Kind::Dust;
@@ -144,7 +146,7 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
                 dust.span = 0.9f + next() * 0.6f;
                 add(dust);
             }
-            const int clods = impactClodCount(ratio, blend);
+            const int clods = close ? 0 : impactClodCount(ratio, blend);
             for (int i = 0; i < clods; ++i) {
                 const float angle = next() * 2.f * std::numbers::pi_v<float>;
                 const float speed = 8.f + next() * 12.f;
@@ -191,7 +193,8 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
             const float facing = shooter->facing;
             const float along = std::cos(facing);
             const float across = std::sin(facing);
-            const int span = three ? 2 : 3;
+            // Near, every gun has its own flash and smoke (CombatFx), so the unit's puffs are only for the far view.
+            const int span = blend >= 1.f ? -1 : three ? 2 : 3;
             const float spread = three ? shooter->frontage / 5.f : shooter->frontage / 7.f;
             for (int i = -span; i <= span; ++i) {
                 const float x =
@@ -259,7 +262,8 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
             const Unit *unit = findUnit(battle, event.a);
             const float base = unit != nullptr ? unit->facing : 0.f;
             const sf::Color body = unit != nullptr ? sideInk(unit->side) : cinnabar();
-            const int count = nearFxCount(14, blend);
+            // Up close the men themselves scatter, so there are no paper shards.
+            const int count = blend >= 1.f ? 0 : nearFxCount(14, blend);
             for (int i = 0; i < count; ++i) {
                 const float angle = base + (next() - 0.5f) * 2.6f;
                 const float speed = (60.f + next() * 110.f) * size;

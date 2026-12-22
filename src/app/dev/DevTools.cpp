@@ -75,8 +75,8 @@ bool DevTools::handle(const sf::RenderWindow &window, const sf::Event &event) {
     const ImGuiIO &io = ImGui::GetIO();
     const bool mouse = event.is<sf::Event::MouseButtonPressed>() || event.is<sf::Event::MouseButtonReleased>() ||
                        event.is<sf::Event::MouseMoved>() || event.is<sf::Event::MouseWheelScrolled>();
-    const bool keys = event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() ||
-                      event.is<sf::Event::TextEntered>();
+    const bool keys =
+        event.is<sf::Event::KeyPressed>() || event.is<sf::Event::KeyReleased>() || event.is<sf::Event::TextEntered>();
     return (mouse && io.WantCaptureMouse) || (keys && io.WantCaptureKeyboard);
 }
 
@@ -103,7 +103,7 @@ DevRequests DevTools::build(const DevView &view) {
     ImGui::SetNextWindowSize(ImVec2(560.f, 620.f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Dev tools (F1 toggles, F2 next tab)", &visible_)) {
         if (ImGui::BeginTabBar("dev")) {
-            static constexpr const char *kNames[kTabs] = {"Sim", "Units", "Spawn", "AI", "Constants", "Formation"};
+            static constexpr const char *kNames[kTabs] = {"Sim", "Units", "Spawn", "AI", "Constants", "Soldiers"};
             for (int index = 0; index < kTabs; ++index) {
                 const ImGuiTabItemFlags flags = tabPending_ == index ? ImGuiTabItemFlags_SetSelected : 0;
                 if (!ImGui::BeginTabItem(kNames[index], nullptr, flags)) {
@@ -127,7 +127,7 @@ DevRequests DevTools::build(const DevView &view) {
                     constantsTab();
                     break;
                 default:
-                    formationTab(view);
+                    soldiersTab(view);
                     break;
                 }
                 ImGui::EndTabItem();
@@ -164,8 +164,8 @@ void DevTools::simTab(const DevView &view, DevRequests &requests) {
                      ImVec2(-1.f, 60.f));
     std::snprintf(overlay, sizeof(overlay), "render mean %.3f max %.3f", static_cast<double>(draw_.mean()),
                   static_cast<double>(draw_.max()));
-    ImGui::PlotLines("##draw", draw_.data(), draw_.count(), draw_.offset(), overlay, 0.f,
-                     std::max(1.f, draw_.max()), ImVec2(-1.f, 60.f));
+    ImGui::PlotLines("##draw", draw_.data(), draw_.count(), draw_.offset(), overlay, 0.f, std::max(1.f, draw_.max()),
+                     ImVec2(-1.f, 60.f));
 
     ImGui::SeparatorText("Replay");
     ImGui::Text("%zu commands recorded since the last restart", view.recorded);
@@ -339,17 +339,17 @@ void DevTools::aiTab(const DevView &view) {
     ImGui::EndTable();
 }
 
-void DevTools::formationTab(const DevView &view) {
-    if (view.formation == nullptr) {
+void DevTools::soldiersTab(const DevView &view) {
+    if (view.soldiers == nullptr) {
         ImGui::TextUnformatted("no soldier layer");
         return;
     }
-    ImGui::TextUnformatted("Soldier layer deformation (presentation only). Changes apply at once.");
+    ImGui::TextUnformatted("Soldier layer (presentation only). Changes apply at once.");
     if (ImGui::Button("defaults")) {
-        *view.formation = FormationTuning{};
+        *view.soldiers = SoldierTuning{};
     }
-    for (const FormationSlider &slider : kFormationSliders) {
-        ImGui::SliderFloat(slider.name, &(view.formation->*slider.field), slider.min, slider.max);
+    for (const SoldierSlider &slider : kSoldierSliders) {
+        ImGui::SliderFloat(slider.name, &(view.soldiers->*slider.field), slider.min, slider.max);
     }
 }
 

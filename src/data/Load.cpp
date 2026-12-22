@@ -766,7 +766,7 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
         OpeningView opening;
         opening.zoom = static_cast<float>(fieldNumber(*view, "/opening_view", "zoom", reader));
         if (!(opening.zoom >= kOpeningZoomMin && opening.zoom <= kOpeningZoomMax)) {
-            reader.fail("/opening_view/zoom", "must be between 1 and 4 (got " + numText(opening.zoom) + ")");
+            reader.fail("/opening_view/zoom", "must be between 1 and 12 (got " + numText(opening.zoom) + ")");
         }
         opening.focus =
             readPoint(*findField(*view, "/opening_view", "focus", true, reader), "/opening_view/focus", reader);

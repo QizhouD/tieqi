@@ -1325,7 +1325,7 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 
 - Logical resolution 1600 × 1000. The default window is at most 90% of the desktop (rounded down), and the window has no maximum size. The minimum size is the smaller of 1280 × 800 and 90% of the desktop, so a 1366 × 768 screen still fits. At any window aspect ratio, letterboxing keeps the logical aspect ratio. The battlefield rectangle is the canvas measured on the prototype at 1600×1000: (17, 55), 1216×932. The `.field` outer frame is (16, 54), 1218×934; the extra is a 1px border and is not part of the canvas. The top bar sits above the canvas and the right panel to its right.
 - The system window title uses the string game.title.
-- The battlefield is the logical screen minus the top bar and the right panel, given by `battlefieldRect()`. The map is centred in this area with scale `sc = min((battlefield width - 20) / W, (battlefield height - 20) / H)`. Unit drawing and mouse conversion both use this rectangle. The prototype has no zoom or pan; V1 adds them: the mouse wheel zooms 1× to 4× around the cursor (×1.25 per notch), middle-drag pans, right-drag pans once zoomed in (more than 6 pixels; a right click still orders, and at 1× right-drag does nothing), and Home resets to 1×. Zoom 1 is the whole map, laid out exactly as before. A zoomed view is clamped so it never shows anything beyond the map edge, and an axis that fits on screen stays centred. Every conversion between pointer and world (`mapCamera`, `worldFromLogical`, `logicalFromWorld`) takes the zoom, so picking and orders stay accurate. The base map and ground marks are rendered at 3 pixels per metre with mipmaps, so they stay sharp at 4×. Scripts can `wheel x y notches`, `mdrag x0 y0 x1 y1`, and `rdrag x0 y0 x1 y1`.
+- The battlefield is the logical screen minus the top bar and the right panel, given by `battlefieldRect()`. The map is centred in this area with scale `sc = min((battlefield width - 20) / W, (battlefield height - 20) / H)`. Unit drawing and mouse conversion both use this rectangle. The prototype has no zoom or pan; V1 adds them: the mouse wheel zooms 1× to 12× around the cursor (×1.25 per notch; 4× until V15), middle-drag pans, right-drag pans once zoomed in (more than 6 pixels; a right click still orders, and at 1× right-drag does nothing), and Home resets to 1×. Zoom 1 is the whole map, laid out exactly as before. A zoomed view is clamped so it never shows anything beyond the map edge, and an axis that fits on screen stays centred. Every conversion between pointer and world (`mapCamera`, `worldFromLogical`, `logicalFromWorld`) takes the zoom, so picking and orders stay accurate. The base map and ground marks are rendered at 3 pixels per metre with mipmaps, so they stay sharp at 4×. Scripts can `wheel x y notches`, `mdrag x0 y0 x1 y1`, and `rdrag x0 y0 x1 y1`.
 - Keyboard camera (V11): W A S D and the arrow keys pan at 800 logical pixels per real second (Shift ×2), diagonals normalised, so a key moves the view the same screen distance at every zoom; it runs on real frame time, so game speed, pause, and hit-stop do not change it, and at 1× nothing moves. Held keys come from the window's press and release events, never `sf::Keyboard::isKeyPressed`, so a script's `down` and `up` drive them; losing focus (and recreating the window for F5) clears them. Keyboard panning stops while the settings card, the intro, or the result overlay is open, and while Ctrl is held. It is presentation only and never enters replays.
 - Opening view (V11): the battle opens, and reopens after 重開 ("restart"), on a near view instead of 1×. A scenario's `opening_view` gives the zoom and focus; byeokjegwan uses 2.2× at (440, 475), which shows all six Ming units with their banners and the front ranks of the Japanese vanguard at the bottom edge. Without it, the view is the closest that holds every player unit's formation plus 30 m, never below 2.2× (`kNearFadeEnd`); when that does not fit, it is 2.2× centred on the player's units. Home still goes to the 1× overview. `--start-view overview|opening` (default opening) chooses the start; `tools/parity/shots.mjs` and any screenshot compared with the prototype pass `overview`, which is laid out exactly as before.
 - Unit positions and facings are drawn interpolated as `prev + (cur - prev) * alpha`, where alpha is the fraction of a tick left in the main loop accumulator. The brokenSec used for flipping is drawn as `brokenSec + kTickSeconds × (1 − alpha)`, one tick behind like the position, so the flip is continuous at 0.5× speed too.
@@ -1383,9 +1383,12 @@ tile with the type glyph in LXGW WenKai TC) survive only as the small tiles in t
 
 ### Soldier layer (V2)
 
+V15 replaces how soldiers move and how they are drawn (next section). `layoutSoldiers`, the 32-pixel atlas, and the
+placeholder below remain for portraits, banner cloths, and as the fallback when the figure sheet is missing.
+
 - The view has two ranges (V3), cross-faded between 1.8× and 2.2×: blocks and medallions fade out while soldiers and banners fade in. Below 1.8× zoom it is the far view: formation blocks and medallions (V12; square counters until V11). From 2× up it is the near view: soldiers and banners, with no counter or medallion (V12); hovered, selected, or pending units show a status strip; formation blocks and charge speed lines are hidden, and the selection frame, order lines, and odds preview stay. Picking uses a small box at the unit centre in the near view; the formation rectangle counts in both, and soldiers pick their unit in the near view.
 - Soldiers are presentation only. In V2, every frame `layoutSoldiers` derived them from the unit snapshot (V5 replaces this with soldiers that have state; see below): interpolated position and facing, frontage, depth, troops, and state. They keep no state and never touch `tq::Rng`; jitter and animation phase come from a hash of the unit id and the soldier index.
-- One soldier stands for 10 cavalry or 20 infantry, at least one while any men are left, at most 60 per unit. The full-strength count (from maxMen) is laid out in ranks and files filling the formation rectangle, front rank first, so losses take men off the rear ranks.
+- One soldier stands for 10 men (20 for infantry until V15), at least one while any men are left, at most 60 per unit. The full-strength count (from maxMen) is laid out in ranks and files filling the formation rectangle, front rank first, so losses take men off the rear ranks.
 - Kinds: cavalry, spear, arquebus, samurai, and a general figure in the middle of a general unit's front rank.
 - Animation states, chosen from the unit: idle (some men look aside), marching (move cycle), charging (faster cycle, riders bob and raise dust puffs that drift back and fade), engaged (the front rank steps in and out of line in turn and strikes), wavering (men turn and shuffle), broken (each man turns about, some later than others, as the unit flips), routing (men run, scattering outward over 24 battlefield seconds, slightly darkened).
 - Animation runs on presentation time that stops while paused, during hit-stop, and when frozen.
@@ -1393,43 +1396,61 @@ tile with the type glyph in LXGW WenKai TC) survive only as the small tiles in t
 - Atlas layout (`src/app/SoldierAtlas.h`, mirrored in `tools/art/atlas_layout.py`): 32-pixel cells; columns are frames (0 idle, 1–4 move cycle, 5–6 strike, 7 idle looking aside, 8 fallen, added in V6 for bodies); row = (side × 5 + kind) × 8 + direction, with side 0 Ming and 1 Japanese, kinds in the order above, and directions 0 east then clockwise in 45° steps; the last row holds extras (column 0 dust puff, 1 the old Ming banner cloth, unused since V9, 2 Japanese vanguard sashimono cloth, 3 Japanese main body sashimono cloth; a cloth fills its cell). Standing figures have their feet at (16, 26) in the cell; the fallen frame is centred in the cell. The atlas is 288 × 2624 pixels. `tools/art/check_atlas.py` validates an atlas, and the code-drawn placeholder passes it.
 - The placeholder atlas is drawn in code at startup from simple projected shapes. A PNG at `assets/textures/soldiers/soldiers.png` with the same layout replaces it without code changes; a file of the wrong size is ignored with a warning. `tieqi --dump-atlas <file>` writes the placeholder as a template for artists.
 
-### Formation deformation (V5)
+### Individual soldiers (V15)
 
-- From V5 the soldiers have state (`src/app/Formation.*`). Each soldier keeps a position, a velocity, and a facing,
-  and chases a target point with a critically damped spring: its V2 slot plus deformation offsets. A soldier never
-  moves faster than 12 m/s (cavalry) or 5 m/s (infantry).
-- The layer advances only in `FormationLayer::tick`, called once after every `Battle::step()` with that step's
-  events, in 4 fixed sub-steps of 0.2 battlefield seconds. Drawing interpolates between the last two ticks. The same
-  replay therefore gives the same soldiers at the same tick whatever the frame rate, speed, or `--freeze-at`;
-  nothing moves while paused. Noise is hashed from per-soldier seeds; `tq::Rng` is never touched.
-- Signals come from the rules core only: charging and run distance, contacts and contact side, Impact (with its
-  side, ratio, and pike flag), volleys, breakaway, Broken and brokenSec, Shattered, Split, routing and routSec,
-  Rallied, Merged, and terrain.
-  - Charge: ranks open with the distance run, the middle bulges, faster horses lead.
-  - Impact: the attacker's front rank drives in up to about a third of the defender's depth; the defender is dented
-    at the struck edge, deeper on the flank (×1.5) or rear (×2), shallow against a pike wall; both relax over about
-    6 seconds.
-  - Melee: the rank facing the enemy becomes a ragged band, and soldiers beyond the enemy's width curl inward.
-  - Breakaway: some soldiers lag as stragglers.
-  - Wavering and paddies loosen the ranks.
-  - Broken: the rear ranks turn and leave first; the grid stays turned toward the enemy so ranks do not swap ends.
-  - Shattered: the source unit's soldiers are dealt to the remnants by their side of the scatter fan and run there.
-  - Routing: the body spreads into a stream, stragglers trailing toward the pursuers.
-  - Rallied and Merged: soldiers gather on the banner for 4 s, then re-form ranks over 8 s.
-- Looseness: `unitLooseness` gives each unit one value from 0 to 1, estimated from its state for now; once the
-  rules core has formation integrity (rules phase 2), that value replaces the estimate.
-- Casualties: when troops drop, the soldiers nearest the threat (the contact, the last attacker or shooter) fall and
-  the ranks close forward; routing desertion removes soldiers without bodies. Bodies use the atlas fallen frame (V6), slightly
-  darkened, fade to half opacity over 30 battlefield seconds, stay until the battle ends, and are capped at
-  2400 (oldest removed first).
-- Readability: banners and counters stay at the rules position. A unit that has not been engaged, broken, routing,
-  or rallying for 2 seconds keeps every soldier within a quarter of its depth outside the rules box; right after
-  such a state soldiers are eased back in at 6 m/s. Clicking within 2.5 m of a soldier picks its unit (an enemy is
-  inspected). In the near view the selected unit's rules box is a thin dashed line; holding Alt shows every unit's
-  box.
-- Neighbour pushes use a small spatial hash, only within a unit and between two units in contact (enemies keep 0.6
-  of the infantry spacing, so the melee band can interleave).
-- Every parameter lives in `src/app/FormationTuning.h` and is a slider on the Formation tab of the dev panel.
+V15 removes the formation deformation of V5 at the author's request: a formation no longer dents, bulges, or curls as
+one shape. Every soldier decides for himself, and what a unit does on screen is the sum of its men. The rules core is
+unchanged: the rules still move units, decide impacts, and count losses.
+
+- `src/app/SoldierLayer.*` keeps every man: position, velocity, facing, clip and its clock, place in the ranks, foe.
+  The layer advances only in `SoldierLayer::tick`, once after every `Battle::step()` with that step's events, in 4 fixed
+  sub-steps. Drawing interpolates between ticks. The same replay gives the same soldiers at the same tick whatever the
+  frame rate or speed. Noise is hashed from per-soldier ids; `tq::Rng` is never touched.
+- Two clocks: men move in battlefield seconds, but clips play in show seconds (one tick = 0.1 show second), so a sword
+  stroke lasts as long as a stroke at 1x speed.
+- Station: with nobody to fight, a man walks to his place in the ranks, each at his own pace and with his own
+  untidiness. When a man falls, only those behind him in his file step up, and a file two shorter than the longest gets
+  a man from its rear.
+- Tactics, all decided man by man:
+  - Foe: in contact, each man looks every 0.2 to 0.4 show seconds for the nearest enemy who is not already set upon by
+    enough comrades. He prefers to make it two against one, to help a comrade in trouble, and to answer his own attacker.
+    He never strays past the leash from his place, so the unit stays a unit.
+  - Fight: close in, circle, wait for the opening, strike, recover. A blow is parried, staggers, or kills. Riders wheel
+    away and come round for another pass.
+  - Charge: the leading riders ride into the enemy, each as deep as his own horse and nerve take him, and knock aside
+    those in the way. Against a pike wall most horses rear and refuse.
+  - Pikes level their spears when cavalry approaches; arquebusiers take aim, fire one after another along the line, and
+    reload.
+  - Rout: nerve breaks at a different moment for each man, the rear first. Foot soldiers drop their weapons and each runs
+    his own line, shying from enemies nearby. Rallying men gather on the banner for 4 s and re-form over 8 s.
+- Deaths: the rules decide how many, the soldiers decide who. A loss of troops becomes a debt of deaths for the unit; the
+  next blows, hooves, and balls that land claim it. A debt no blow has claimed after `killPatience` falls to the men most
+  exposed. Routing men who slip away run off the field without a body. The number on screen is never below the rules'
+  count.
+- Some Ming riders are thrown and their horses bolt. Bodies stay until the battle ends, fade to half opacity, and are
+  capped (`bodyCap`).
+- Bounds: a unit calm for 16 battlefield seconds keeps every man within a quarter of its depth of the rules box; before
+  that, men ease back at 6 m/s. Nobody moves faster than 1.4 times the cavalry top speed. Clicking within 2.5 m of a man picks
+  his unit.
+- `unitLooseness` keeps its V5 meaning; formation integrity (rules phase 2) will replace the estimate.
+- Every parameter lives in `src/app/SoldierTuning.h` and is a slider on the Soldiers tab of the dev panel.
+
+### Figures (V15)
+
+- `assets/textures/soldiers/figures.png` and `figures.json`: nine figures (Ming guard, rider, general; Japanese spear, gun,
+  samurai, general; loose horse; thrown rider), up to 15 clips each (`src/app/FigureClips.h`), 16 headings of which 9 are
+  drawn and 7 mirrored. The sheet is loaded with premultiplied alpha and mipmaps. Figures stand 2.6 times life size so they
+  read on the map.
+- `tools/figures` (target `tq_figures`, not in the default build) renders the sheet from code: solids, poses, and ink outlines,
+  seen 35 degrees from above. See `tools/figures/README.md`. The game and the tool share `FigureClips.h`, so a changed clip
+  table needs a new sheet, and a test compares the two.
+
+### Combat effects (V15)
+
+- `src/app/CombatFx.*` turns the soldiers' cues into particles in the near view: a flash, light, and smoke for every gun, drifting
+  with the wind; sparks for a parry; drops of cinnabar ink and pools for wounds and deaths; dust and clods for hooves and
+  balls; dropped weapons. Particles and stains are capped, use a presentation generator, and are drawn in three layers:
+  ground, between, and glow (additive).
 
 ### Banners (V3)
 
@@ -1465,7 +1486,8 @@ tile with the type glyph in LXGW WenKai TC) survive only as the small tiles in t
 - Effects sample `nearBlend(camera.zoom())` at spawn time (0 below 1.8x, 1 above 2.2x). Existing particles keep
   their count, size, growth, and velocity when zoom changes. Each helper clamps blend `b` to [0, 1].
 - `nearFxCount(base, b) = round(base * (1 + (kNearFxCountMul - 1) * b))`, with `kNearFxCountMul = 3`.
-  This scales impact dust counts, smoke puffs per muzzle for both volley kinds, and the 14 shattered chips.
+  This scales impact dust counts, smoke puffs per muzzle for both volley kinds, and the 14 shattered chips. From V15
+  these unit-level particles spawn only below blend 1; at blend 1 the soldiers raise their own (`CombatFx`).
 - `nearFxSize(b) = 1 + (kNearFxSizeMul - 1) * b`, with `kNearFxSizeMul = 0.45`. It scales dust and smoke
   starting radii, growth rates, and velocities, and shattered chip sizes and speeds. Each muzzle still has one
   flash, with stored radius `4 m * nearFxSize(b)`. Smoke spawns within `1.5 m * b` of each muzzle.
@@ -1484,8 +1506,8 @@ Game text is quoted from the zh-Hant string table, with an English gloss.
 | Event | Effect | Sound | Battle log and hints |
 | --- | --- | --- | --- |
 | Impact | 6 + min(10, round(4r)) dust puffs; ground mark; screen shake min(12, 3 + 3r) pixels; hit-stop 0.07 + min(0.12, 0.035r) seconds; floating text: 槍陣 "pike wall" (ink, 26), 破陣 "breakthrough" (vermilion, 44), 衝入 "charge home" (r ≥ 1.2, vermilion, 28), 受阻 "stopped" (ink, 24) | thud, volume min(1, 0.4 + 0.25r) | "{a} 自{side}衝擊 {b}，衝擊 ×{r}" ("{a} charges {b} from the {side}, impact ×{r}"), with a second clause for hitting pikes; breakthroughs and pike hits are key events |
-| ThreeEyedVolley | 5 small smoke puffs and flashes in front; floating text 三眼銃 "three-eyed guns" (ink, 15) | crack | None |
-| TeppoVolley | 7 smoke puffs and flashes in front | crack (at least 90 ms between two) | Only the first for each unit: "{a} 向 {b} 齊射" ("{a} fires a volley at {b}") |
+| ThreeEyedVolley | 5 small smoke puffs and flashes in front (far view; V15 near view: each man's own shot); floating text 三眼銃 "three-eyed guns" (ink, 15) | Each man's shot (V15) | None |
+| TeppoVolley | 7 smoke puffs and flashes in front (far view; V15 near view: each man's own shot) | Each man's shot (V15) | Only the first for each unit: "{a} 向 {b} 齊射" ("{a} fires a volley at {b}") |
 | Breakaway | None | None | "{a} 脫離接戰" ("{a} breaks away") |
 | Broken | An expanding ring centred on the unit | rout | See the log.broken group in the string table; a key event |
 | Shattered | 14 pieces of debris (70% faction colour, 30% gold) | None | None |
@@ -1532,6 +1554,15 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 ### Audio
 
 Follows the framework AudioManager's approach of "files first, synthesize when missing". The four sounds are synthesized as in the prototype: thud is 0.45 s of 220 Hz low-passed noise with a 70 Hz downward sweep; crack is 0.16 s of 1800 Hz high-passed noise; drum is three drum hits at 82, 82, and 64 Hz, 0.38 s apart; rout is 0.6 s of 700 Hz band-passed noise. Files with the same names in `assets/audio/` replace the synthesized sounds automatically.
+
+Battle sounds (V15): `src/app/BattleSounds.*` synthesizes musket, handgun, clash, hit, and fall (several variants each) and the
+loops melee (distant blades) and wind; a file of the same name replaces each. Horses and voices are CC0 recordings, because
+synthesized ones sounded wrong in play: neigh, cry, and the loops hooves and crowd, in `assets/audio/` (sources and licences in
+its README, cut by `tools/audio/cut.py`). A missing recording warns and stays silent. `src/app/Soundscape.*` places the
+sounds: each is panned by its place across the view and falls off with its distance from the view and with zooming out;
+at most 40 voices play; only the loudest few of a kind start in one tick; no variant plays twice in a row; and neighs and
+cries keep a gap between two starts. The loops follow the number of galloping horses and fighting men within earshot.
+While the battle is paused the loops fade out, wind excepted.
 
 ### Localization and fonts
 
@@ -1760,6 +1791,7 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V12 | No character counters on the map | V11 | M5 |
 | V13 | Keys work with a Chinese IME on | V12 | M5 |
 | V14 | Fixes from play: IME off, wording, Ctrl+A timing | V13 | M5 |
+| V15 | Every soldier for himself: individual soldiers, figures, combat, and sound | V14 | M5 |
 
 Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
@@ -2069,6 +2101,18 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   overflow; CI builds on Windows; the author checks with Microsoft Pinyin that no candidate list opens.
 - Status: done, except the author's check with a real IME. See "Input" in the Presentation spec.
 
+### V15 Every soldier for himself
+
+- Why: the author asked to raise the whole look and sound of the battle: every soldier acts by himself yet fights
+  with the others tactically, the group deformation on a charge is gone, and shooting, swordplay, armoured shock, and
+  death are cinematic. The rules stay as they are.
+- Do: replace `FormationLayer` with `SoldierLayer`; rendered figure sheet with clips; `CombatFx`; positional battle sounds; one
+  soldier per 10 infantry; zoom up to 12x; `--film <file>` for recordings. `src/core` untouched.
+- Acceptance: the battle hash is the same with and without the layer; the same soldiers at any frame pacing; no jumps;
+  the number on screen follows the rules; a volley is spread over several ticks; the 100-battle baseline is unchanged;
+  the author plays it on Windows.
+- Status: done, accepted by the author on 2026-12-22. See "Individual soldiers", "Figures", and "Combat effects".
+
 ## Glossary
 
 Code, docs, and PRs use the terms in this table.
@@ -2141,7 +2185,7 @@ When an agent runs into one of these questions it continues with the "default" a
 | Balance | Prototype starting values. In the scripted baseline Li Rusong falls in half the battles, which may be too hard, but values do not change before P1 parity passes | After M2 playtesting |
 | Fatigue system | Not in the demo; only cavalry tiring in melee | After the demo |
 | Fog of war | Not in the demo | After the demo |
-| Camera zoom and pan | Decided: V1, wheel 1× to 4×, middle or right drag, Home resets; V11 adds W A S D and arrow keys, select-all moves to Ctrl+A, and the battle opens on a near view | Decided |
+| Camera zoom and pan | Decided: V1, wheel 1× to 4× (12× from V15), middle or right drag, Home resets; V11 adds W A S D and arrow keys, select-all moves to Ctrl+A, and the battle opens on a near view | Decided |
 | AI difficulty | One level only | After the demo |
 | Historical check of troops and terrain | Values marked provisional; the intro overlay keeps the prototype's note | Before the demo package |
 | Joseon land perspective | Not in the demo; naval battles to be discussed later | After the demo |

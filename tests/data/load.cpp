@@ -262,7 +262,8 @@ TEST_CASE("scenario files report each validation rule") {
            "spawn_far.json:/groups/jp_main/units/0/spawn: spawn is more than 90 m outside the map");
     expect(scenarioError("missing_string.json"),
            "missing_string.json:/deployment/0/label_key: string table is missing key unit.nope");
-    expect(scenarioError("opening_zoom.json"), "opening_zoom.json:/opening_view/zoom: must be between 1 and 4 (got 5)");
+    expect(scenarioError("opening_zoom.json"),
+           "opening_zoom.json:/opening_view/zoom: must be between 1 and 12 (got 13)");
     expect(scenarioError("opening_focus.json"), "opening_focus.json:/opening_view/focus: must be inside the map");
     expect(scenarioError("opening_field.json"), "opening_field.json:/opening_view");
     CHECK_MESSAGE(scenarioError("opening_field.json").find("tilt") != std::string::npos,

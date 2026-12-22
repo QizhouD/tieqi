@@ -10,10 +10,7 @@
 namespace tq {
 namespace {
 
-constexpr float kDustMeters = 11.f;
-
-void appendSprite(sf::VertexArray &tris, sf::Vector2f topLeft, sf::Vector2f size, sf::IntRect cell,
-                  sf::Color color) {
+void appendSprite(sf::VertexArray &tris, sf::Vector2f topLeft, sf::Vector2f size, sf::IntRect cell, sf::Color color) {
     const sf::Vector2f t0{static_cast<float>(cell.position.x), static_cast<float>(cell.position.y)};
     const sf::Vector2f t1{t0.x + static_cast<float>(cell.size.x), t0.y + static_cast<float>(cell.size.y)};
     const sf::Vector2f p1{topLeft.x + size.x, topLeft.y + size.y};
@@ -60,49 +57,144 @@ void appendDisc(sf::VertexArray &tris, sf::Vector2f centre, sf::Vector2f radius,
 
 } // namespace
 
-void SoldierView::draw(sf::RenderTarget &target, const Battle &battle, const FormationLayer &formation,
-                       const SoldierAtlas &atlas, const MingFlags &flags, float alpha, float animTime,
-                       float opacity) {
-    const auto fadeTo = [opacity](float alpha) {
-        return static_cast<std::uint8_t>(std::clamp(alpha * opacity, 0.f, 1.f) * 255.f + 0.5f);
-    };
+void SoldierView::draw(sf::RenderTarget &target, const Battle &battle, const SoldierLayer &layer, const CombatFx &fx,
+                       const FigureSheet &figures, const SoldierAtlas &atlas, const MingFlags &flags, float alpha,
+                       float animTime, float opacity) {
     soldiers_.clear();
-    formation.layout(battle, alpha, animTime, soldiers_);
+    layer.layout(battle, alpha, soldiers_);
     std::stable_sort(soldiers_.begin(), soldiers_.end(),
-                     [](const Soldier &left, const Soldier &right) { return left.pos.y < right.pos.y; });
-    tris_.clear();
-    // Bodies lie under everything, in the atlas's fallen frame, slightly darkened.
-    const float cellScale = kAtlasCellMeters / static_cast<float>(kAtlasCellPx);
-    for (const FallenSoldier &body : formation.bodies()) {
-        const sf::IntRect cell = SoldierAtlas::cell(atlasRow(body.side, body.kind, soldierDirection(body.facing)),
-                                                    kFrameFallen);
-        const auto shade = static_cast<std::uint8_t>(190);
-        const float half = static_cast<float>(kAtlasCellPx) * 0.5f * cellScale;
-        appendSprite(tris_, {body.pos.x - half, body.pos.y - half},
-                     {kAtlasCellMeters, kAtlasCellMeters}, cell,
-                     sf::Color{shade, shade, shade, fadeTo(formation.bodyAlpha(body))});
+                     [](const SoldierPose &left, const SoldierPose &right) { return left.pos.y < right.pos.y; });
+    fx.drawGround(target, opacity);
+    if (figures.ready()) {
+        drawFigures(target, layer, figures, alpha, opacity);
+    } else {
+        drawFromAtlas(target, layer, atlas, opacity);
     }
-    const sf::IntRect dust = SoldierAtlas::cell(kAtlasExtraRow, kAtlasDustColumn);
-    for (const Soldier &soldier : soldiers_) {
-        if (soldier.dust > 0.f) {
-            const std::uint8_t a = fadeTo(soldier.dust);
-            appendSprite(tris_, {soldier.dustPos.x - kDustMeters * 0.5f, soldier.dustPos.y - kDustMeters * 0.5f},
-                         {kDustMeters, kDustMeters}, dust, sf::Color{255, 255, 255, a});
+    drawBanners(target, battle, atlas, flags, alpha, animTime, opacity);
+    fx.drawAir(target, opacity);
+}
+
+void SoldierView::drawFigures(sf::RenderTarget &target, const SoldierLayer &layer, const FigureSheet &figures,
+                              float alpha, float opacity) {
+    sf::RenderStates states;
+    states.texture = &figures.texture();
+    // The sheet is premultiplied, so tints carry their alpha in every channel.
+    states.blendMode = {sf::BlendMode::Factor::One, sf::BlendMode::Factor::OneMinusSrcAlpha};
+    constexpr float kScale = 1.f / kFigurePixelsPerMeter;
+    const auto level = [](float value) {
+        return static_cast<std::uint8_t>(std::clamp(value, 0.f, 1.f) * 255.f + 0.5f);
+    };
+
+    struct Placed {
+        const FigurePicture *picture = nullptr;
+        bool mirrored = false;
+        Vec2 pos{};
+    };
+    const auto place = [&](Figure figure, Clip clip, float moment, float facing, Vec2 pos) {
+        const FigureView view = figureView(figureHeading(facing));
+        return Placed{&figures.picture(figure, clip, figureFrame(clip, moment), view.view), view.mirrored, pos};
+    };
+    // One quad; lean and squash lay the picture down as a shadow away from the light.
+    const auto append = [&](const Placed &item, sf::Color color, bool shadow) {
+        const sf::Vector2f size{static_cast<float>(item.picture->rect.size.x),
+                                static_cast<float>(item.picture->rect.size.y)};
+        const sf::Vector2f t0{static_cast<float>(item.picture->rect.position.x),
+                              static_cast<float>(item.picture->rect.position.y)};
+        const auto corner = [&](float u, float v) {
+            const float dx = (u * size.x - item.picture->anchor.x) * (item.mirrored ? -1.f : 1.f) * kScale;
+            const float dy = (v * size.y - item.picture->anchor.y) * kScale;
+            const sf::Vector2f at = shadow ? sf::Vector2f{item.pos.x + dx - dy * 0.62f, item.pos.y + dy * 0.34f}
+                                           : sf::Vector2f{item.pos.x + dx, item.pos.y + dy};
+            return sf::Vertex{at, color, {t0.x + u * size.x, t0.y + v * size.y}};
+        };
+        const sf::Vertex a = corner(0.f, 0.f);
+        const sf::Vertex b = corner(1.f, 0.f);
+        const sf::Vertex c = corner(1.f, 1.f);
+        const sf::Vertex d = corner(0.f, 1.f);
+        for (const sf::Vertex &vertex : {a, b, c, a, c, d}) {
+            tris_.append(vertex);
         }
+    };
+    const auto shadowOf = [&](float strength) { return sf::Color{0, 0, 0, level(strength * 0.34f * opacity)}; };
+    const auto tone = [&](float shade, float solid) {
+        const std::uint8_t light = level(shade * solid * opacity);
+        return sf::Color{light, light, light, level(solid * opacity)};
+    };
+
+    // Still bodies first; those still falling are drawn among the living.
+    constexpr float kFallen = 0.97f;
+    tris_.clear();
+    std::vector<const FallenSoldier *> falling;
+    const auto momentOf = [&](const FallenSoldier &body) {
+        const float show = (body.age - (1.f - alpha) * kTickSeconds) / kShowRate;
+        return std::clamp(show / clipInfo(body.clip).seconds, 0.f, 1.f);
+    };
+    for (const FallenSoldier &body : layer.bodies()) {
+        if (momentOf(body) < kFallen) {
+            falling.push_back(&body);
+            continue;
+        }
+        append(place(body.figure, body.clip, 1.f, body.facing, body.pos),
+               tone(body.shade * 0.86f, layer.bodyAlpha(body)), false);
     }
+    const auto wayOf = [&](const FallenSoldier &body) {
+        return body.pos - body.vel * ((1.f - alpha) * kTickSeconds / 0.6f);
+    };
+    for (const SoldierPose &soldier : soldiers_) {
+        append(place(soldier.figure, soldier.clip, soldier.moment, soldier.facing, soldier.pos),
+               shadowOf(soldier.alpha), true);
+    }
+    for (const FallenSoldier *body : falling) {
+        append(place(body->figure, body->clip, momentOf(*body), body->facing, wayOf(*body)), shadowOf(0.8f), true);
+    }
+    std::stable_sort(falling.begin(), falling.end(),
+                     [](const FallenSoldier *left, const FallenSoldier *right) { return left->pos.y < right->pos.y; });
+    std::size_t next = 0;
+    const auto dropBefore = [&](float y) {
+        for (; next < falling.size() && falling[next]->pos.y <= y; ++next) {
+            const FallenSoldier &body = *falling[next];
+            append(place(body.figure, body.clip, momentOf(body), body.facing, wayOf(body)), tone(body.shade, 1.f),
+                   false);
+        }
+    };
+    for (const SoldierPose &soldier : soldiers_) {
+        dropBefore(soldier.pos.y);
+        append(place(soldier.figure, soldier.clip, soldier.moment, soldier.facing, soldier.pos),
+               tone(soldier.shade * 0.96f, soldier.alpha), false);
+    }
+    dropBefore(1e9f);
+    target.draw(tris_, states);
+}
+
+void SoldierView::drawFromAtlas(sf::RenderTarget &target, const SoldierLayer &layer, const SoldierAtlas &atlas,
+                                float opacity) {
+    const auto fadeTo = [opacity](float value) {
+        return static_cast<std::uint8_t>(std::clamp(value * opacity, 0.f, 1.f) * 255.f + 0.5f);
+    };
+    tris_.clear();
     const float scale = kAtlasCellMeters / static_cast<float>(kAtlasCellPx);
     const sf::Vector2f size{kAtlasCellMeters, kAtlasCellMeters};
-    for (const Soldier &soldier : soldiers_) {
+    for (const FallenSoldier &body : layer.bodies()) {
+        const float half = kAtlasCellMeters * 0.5f;
+        appendSprite(tris_, {body.pos.x - half, body.pos.y - half}, size,
+                     SoldierAtlas::cell(atlasRow(body.side, body.kind, soldierDirection(body.facing)), kFrameFallen),
+                     sf::Color{190, 190, 190, fadeTo(layer.bodyAlpha(body))});
+    }
+    for (const SoldierPose &soldier : soldiers_) {
+        int frame = kFrameIdle;
+        if (soldier.clip == Clip::Walk || soldier.clip == Clip::Run || soldier.clip == Clip::Flee) {
+            frame = kFrameMove + std::min(kMoveFrames - 1, static_cast<int>(soldier.moment * kMoveFrames));
+        } else if (soldier.clip == Clip::AttackA || soldier.clip == Clip::AttackB || soldier.clip == Clip::Sweep) {
+            frame = kFrameStrike + (soldier.moment > 0.5f ? 1 : 0);
+        }
         const auto shade = static_cast<std::uint8_t>(std::clamp(soldier.shade, 0.f, 1.f) * 255.f);
-        const sf::IntRect cell = SoldierAtlas::cell(atlasRow(soldier.side, soldier.kind, soldier.direction),
-                                                    soldier.frame);
-        appendSprite(tris_, {soldier.pos.x - kAtlasAnchorX * scale, soldier.pos.y - kAtlasAnchorY * scale}, size, cell,
-                     sf::Color{shade, shade, shade, fadeTo(1.f)});
+        appendSprite(tris_, {soldier.pos.x - kAtlasAnchorX * scale, soldier.pos.y - kAtlasAnchorY * scale}, size,
+                     SoldierAtlas::cell(atlasRow(soldier.side, soldier.kind, soldierDirection(soldier.facing)), frame),
+                     sf::Color{shade, shade, shade, fadeTo(soldier.alpha)});
     }
     sf::RenderStates states;
     states.texture = &atlas.texture();
     target.draw(tris_, states);
-    drawBanners(target, battle, atlas, flags, alpha, animTime, opacity);
 }
 
 void SoldierView::drawBanners(sf::RenderTarget &target, const Battle &battle, const SoldierAtlas &atlas,

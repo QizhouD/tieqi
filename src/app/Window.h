@@ -13,6 +13,7 @@
 #include <SFML/Window/Keyboard.hpp>
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <optional>
 #include <string>
@@ -26,6 +27,9 @@ class Window {
   public:
     void open(const sf::String &title);
     void setTitle(const sf::String &title);
+    // Fixed-step filming: script time advances by step per frame, and each frame's pixels go to the file.
+    void film(const std::filesystem::path &file, float step);
+    bool filming() const { return film_.is_open(); }
     void loadScript(const std::filesystem::path &file);
     void poll();
     void beginDraw();
@@ -102,6 +106,9 @@ class Window {
     sf::Clock scriptClock_;
     HeldKeys held_;
     std::filesystem::path pendingShot_;
+    std::ofstream film_;
+    float filmStep_ = 0.f;
+    float filmTime_ = 0.f;
     std::function<bool(const sf::Event &)> hook_;
 };
 

@@ -109,7 +109,8 @@ inline float mapScale(float pixelW, float pixelH, float mapW, float mapH, float 
 }
 
 inline constexpr float kMinZoom = 1.f;
-inline constexpr float kMaxZoom = 4.f;
+// Close enough to follow one man's sword (V15).
+inline constexpr float kMaxZoom = 12.f;
 // From this zoom level up the near view shows soldiers, banners, and a small counter instead of blocks and counters.
 // Between kNearFadeStart and kNearFadeEnd the two views cross-fade and the counter shrinks smoothly.
 inline constexpr float kNearZoom = 2.f;
