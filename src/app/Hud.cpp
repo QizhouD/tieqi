@@ -697,10 +697,11 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             }
             pen.text(*pen.body, strings.text("ui.help_title"), 12.f, textX, textY + 4.f, rgb(0x7a6346), false);
             textY += 22.f;
-            const char *helpKeys[] = {"ui.help.pick", "ui.help.ground", "ui.help.hover",
-                                      "ui.help.keys", "ui.help.camera", "ui.help.touch"};
+            const char *helpKeys[] = {"ui.help.pick",   "ui.help.ground", "ui.help.hover", "ui.help.keys",
+                                      "ui.help.camera", "ui.help.status", "ui.help.touch"};
             const char *helpBody[] = {"ui.help.pick_body", "ui.help.ground_body", "ui.help.hover_body",
-                                      "ui.help.keys_body", "ui.help.camera_body", "ui.help.touch_body"};
+                                      "ui.help.keys_body", "ui.help.camera_body", "ui.help.status_body",
+                                      "ui.help.touch_body"};
             for (std::size_t index = 0; index < std::size(helpKeys); ++index) {
                 pen.text(*pen.body, strings.text(helpKeys[index]), 13.f, textX, textY, kInk, false);
                 const float labelW =

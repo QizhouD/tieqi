@@ -45,7 +45,7 @@ class Window {
     // Held keys come from press and release events (or the script's down and up), never from polling the keyboard.
     bool isKeyDown(sf::Keyboard::Key key) const;
     const HeldKeys &heldKeys() const { return held_; }
-    const std::vector<sf::Keyboard::Key> &pressedKeys() const { return pressed_; }
+    const std::vector<KeyPress> &pressedKeys() const { return pressed_; }
     std::vector<PointerSample> takePointers();
     sf::Vector2u pixelSize() const { return pixelSize_; }
     sf::Vector2u logicalSize() const { return {kWindowWidth, kWindowHeight}; }
@@ -92,7 +92,7 @@ class Window {
     bool done_ = false;
     bool fullscreen_ = false;
 
-    std::vector<sf::Keyboard::Key> pressed_;
+    std::vector<KeyPress> pressed_;
     std::vector<PointerSample> pointers_;
     std::optional<unsigned> touchFinger_;
     std::vector<ScriptEvent> script_;

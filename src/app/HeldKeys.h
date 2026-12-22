@@ -87,4 +87,13 @@ class HeldKeys {
     std::set<sf::Keyboard::Key> keys_;
 };
 
+// A key press with the Ctrl state at the moment it arrived. The queue is handled once per frame, so on a slow frame
+// Ctrl may already be up again by then (V14).
+struct KeyPress {
+    sf::Keyboard::Key key = sf::Keyboard::Key::Unknown;
+    bool ctrl = false;
+};
+
+inline KeyPress keyPress(sf::Keyboard::Key key, const HeldKeys &held) { return {key, held.ctrl()}; }
+
 } // namespace tq

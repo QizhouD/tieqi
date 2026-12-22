@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(tieqi VERSION 0.1.0 LANGUAGES CXX)
+project(tieqi VERSION 0.1.1 LANGUAGES CXX)
 
 option(TQ_DEV_TOOLS "Build the ImGui dev tools" OFF)
 option(TQ_BUILD_TESTS "Build tests" ON)
@@ -47,6 +47,7 @@ add_executable(tieqi
     src/app/main.cpp
     src/app/App.cpp
     src/app/Window.cpp
+    src/app/Ime.cpp
     src/app/ResourceManager.cpp
     src/app/AudioManager.cpp
     src/app/ParticleSystem.cpp
@@ -69,6 +70,10 @@ add_executable(tieqi
     src/app/Crests.cpp
     src/app/MingFlags.cpp)
 target_link_libraries(tieqi PRIVATE tq_core tq_data SFML::Graphics SFML::Audio)
+if(WIN32)
+    # Input method functions (src/app/Ime.cpp); a Windows system library.
+    target_link_libraries(tieqi PRIVATE imm32)
+endif()
 add_custom_command(TARGET tieqi POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/data $<TARGET_FILE_DIR:tieqi>/data
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:tieqi>/assets)

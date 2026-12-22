@@ -246,7 +246,7 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 - The presets set `VSLANG=1033`, so MSVC prints its `/showIncludes` notes in English whatever the console code page;
   Ninja matches that prefix to track header dependencies. This needs the English language pack of the Visual Studio
   Build Tools; without it MSVC stays in the installed language and header changes may not trigger rebuilds.
-- Demo package (R1, Windows only): `cmake --preset release`, then `cmake --build --preset release --target package_demo`. The output is `build/release/dist/Afterglow-Imjin-1593-demo-<version>-win64.zip` and a folder of the same name; it stays local and is not published as a GitHub Release. The version is the VERSION of the top-level `project()` (currently 0.1.0) and is also written into replays. The packaging script `cmake/PackageDemo.cmake` first checks that the executable contains no ImGui and uses `dumpbin /dependents` to check that it depends only on system DLLs (it fails on MSVCP, VCRUNTIME, ucrtbase, or api-ms-win-crt), then adds `tieqi.exe`, `data/`, `assets/` (with the fonts and OFL licenses), `AI_ASSETS.md`, the Traditional Chinese and English `README.txt` (source `docs/demo/README.txt`, with `@VERSION@` replaced by the version and CRLF line endings), and `THIRD_PARTY_NOTICES.txt`. The third-party notices cover SFML, FreeType, HarfBuzz, SheenBidi, libogg, libvorbis, libFLAC, miniaudio, and nlohmann/json, with the full license texts and versions taken from the sources this build actually fetched.
+- Demo package (R1, Windows only): `cmake --preset release`, then `cmake --build --preset release --target package_demo`. The output is `build/release/dist/Afterglow-Imjin-1593-demo-<version>-win64.zip` and a folder of the same name; it stays local and is not published as a GitHub Release. The version is the VERSION of the top-level `project()` (currently 0.1.1) and is also written into replays. The packaging script `cmake/PackageDemo.cmake` first checks that the executable contains no ImGui and uses `dumpbin /dependents` to check that it depends only on system DLLs (it fails on MSVCP, VCRUNTIME, ucrtbase, or api-ms-win-crt), then adds `tieqi.exe`, `data/`, `assets/` (with the fonts and OFL licenses), `AI_ASSETS.md`, the Traditional Chinese and English `README.txt` (source `docs/demo/README.txt`, with `@VERSION@` replaced by the version and CRLF line endings), and `THIRD_PARTY_NOTICES.txt`. The third-party notices cover SFML, FreeType, HarfBuzz, SheenBidi, libogg, libvorbis, libFLAC, miniaudio, and nlohmann/json, with the full license texts and versions taken from the sources this build actually fetched.
 - After building, `data/` and `assets/` are copied next to the executable. The program looks for the resource root in this order: the `--data-root` command-line option, the current directory if it contains `data/`, and finally the executable's directory (following the framework's `chdirToAssets` idea).
 - `tieqi` command-line options: `--scenario <id>`, `--seed <n>`, `--time-scale <x>`, `--replay <file>`, `--script <file>` (scripted input and screenshots, as in the framework), `--data-root <dir>`, `--perf`, `--freeze-at <tick>`, `--dump-atlas <file>` (writes the placeholder soldier atlas and exits). `--perf` removes the frame rate cap, starts the battle automatically at 2× speed, runs to the result, prints the mean, p95, and maximum frame time (milliseconds) to standard output, and exits. `--freeze-at` stops advancing the simulation once it reaches that tick while rendering continues, which makes scripted screenshots easy; when given together with `--perf`, the freeze is ignored. Script lines are `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`, and also `<seconds> resize <width> <height>`. An explicit `--scenario` or `--seed` overrides the field of the same name in a replay. Script timing starts at the first frame, not when the script is loaded.
 
@@ -1172,7 +1172,7 @@ Replays are written by `tq_data`, so the headless tool and tests can round-trip 
 ```json
 {
   "schema": 1,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "build": "0123456789ab",
   "scenario": "byeokjegwan",
   "seed": 1,
@@ -1507,10 +1507,11 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 
 ### Input
 
-- Left-click an own counter: select it; Shift adds or removes. Left-drag on empty ground by more than 6 pixels: box-select own units (Shift adds).
+- Left-click an own unit: select it; Shift adds or removes. Left-drag on empty ground by more than 6 pixels: box-select own units (Shift adds).
 - With a selection: left-click the ground to move, left-click an enemy to attack; right-click likewise moves or attacks. With touch, tapping an enemy first enters "pending confirmation" and shows the preview; the order is given on a second tap or on "confirm attack".
 - Picking: a hit is inside the medallion's square (expanded by 4 pixels; smaller in the near view, V12) or inside the unit's formation (expanded by 3 m); with several hits, the nearest centre wins.
-- Key events whose key is unknown, as letters are while an IME is on, are read from their physical scancode (V13).
+- Key events whose key is unknown, as letters are while an IME is on, are read from their physical scancode (V13). On Windows the input method is also detached from the game window each time the window is created (`disableIme` in `src/app/Ime.cpp`, V14), so typing keys never open a candidate list; the scancode reading stays as a fallback.
+- A key press keeps the Ctrl state it arrived with (`KeyPress`, V14), so Ctrl+A works even when Ctrl is down and up again within one slow frame. Scripts behave the same.
 - Hotkeys: Space starts the battle or pauses and resumes; 1, 2, 3 switch to 0.5×, 1×, 2× speed; H hold; R retreat to the north exit; F split; G join; Ctrl+A selects every own unit able to fight (V11; A alone pans the camera); Esc clears the selection and pending confirmation; W A S D or the arrow keys pan the camera, Shift faster; Home shows the whole map. Orders can be given while paused; none are accepted before the battle starts or after it ends.
 - Giving an order passes the selection list and click point to `submit()` unchanged; filtering and formation offsets happen in the core. New units from a split and merged units update the selection list through the Split and Merged events.
 - Script coordinates are logical pixels: `click`, `rclick`, `shiftclick`, `touchclick`, and `move` take `x y`; `drag` and `shiftdrag` take `x0 y0 x1 y1`. Keys are held with `down` and released with `up` (`LControl` or `Ctrl` for Control, so Ctrl+A is `down LControl`, `press A`, `up LControl`); `click`, `rclick`, and `shiftclick` first add a `move` to the same point and then press, so hovering matches a real mouse; `touchclick` does not. The script clock is zeroed on the first frame, so time spent loading does not count. Commands are accepted from the tick after Space starts the battle. Before the battle starts the phase is still 0.
@@ -1525,7 +1526,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Preview card: appears when an enemy is hovered or pending confirmation and there is a selection. The title is "charge preview · front" or "melee preview · flank" (with "(by X)" for a multi-selection), a large multiplier, a coloured verdict, the modifier list (base values written as numbers, multipliers as "×v", vermilion above 1 and grey-blue below 1), and hints. The melee preview's base value meleePower already includes wavering, reforming, paddy, cavalry tiring, and similar factors; "cavalry tiring in melee" in the list is only an explanation and is not multiplied again.
 - Army cards: Ming "men X / Y · N units able to fight · K units withdrawn" (X includes withdrawn troops); Japanese "men X / Y · N units broken · main body not yet arrived".
 - Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype.
-- Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
+- Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11, and a hold-Alt line, `ui.help.status`, from V14), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
 - Banners: large text with a subtitle, fading in, staying about 2.5 seconds, and fading out; while paused, 暫停中 ("paused") is shown above the battlefield.
 
 ### Audio
@@ -1758,6 +1759,7 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V11 | Keyboard camera and opening view | V10 | M5 |
 | V12 | No character counters on the map | V11 | M5 |
 | V13 | Keys work with a Chinese IME on | V12 | M5 |
+| V14 | Fixes from play: IME off, wording, Ctrl+A timing | V13 | M5 |
 
 Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
@@ -2052,6 +2054,20 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
 - Acceptance: a unit test for masked letters, digits, arrows, and modifiers; the real game, sent W A S D the way the
   IME sends them (VK_PROCESSKEY with the key's scancode), pans the camera, and did not before.
 - Status: done. See "Input" in the Presentation spec.
+
+### V14 Fixes from play: IME off, wording, Ctrl+A timing
+
+- Why: review of V11 to V13. V13 reads the keys an IME masks but leaves the IME on, so its candidate list may still
+  open over the game; V12 removed the square counters while the interface still said "piece" (棋子), and nothing told the
+  player about holding Alt; Ctrl+A was judged by the Ctrl state when the frame handled its keys, so a Ctrl pressed and
+  released within one slow frame was missed.
+- Do: detach the input method from the game window after every window creation, F5 included (Windows only, system
+  library imm32; V13's scancode reading stays). `ui.help.pick`, `ui.roster_empty`, `ui.legend.rout`, `ui.legend.frag`, and
+  the player notes speak of units and medallions; new `ui.help.status` line for Alt. Each key press records Ctrl when it
+  arrives, for real and scripted input. Version 0.1.1. `src/core` untouched.
+- Acceptance: a test for Ctrl+A within one frame and for A before Ctrl; the intro card in zh-Hant and en without
+  overflow; CI builds on Windows; the author checks with Microsoft Pinyin that no candidate list opens.
+- Status: done, except the author's check with a real IME. See "Input" in the Presentation spec.
 
 ## Glossary
 
