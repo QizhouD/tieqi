@@ -83,8 +83,9 @@ class Battle {
     void holdLeader(Unit &unit, std::span<const UnitId> japanese);
     void holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
     bool mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const;
-    Vec2 choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
-                    std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    std::optional<Vec2> choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
+                                   std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    bool pathClear(const Unit &unit, Vec2 point, std::span<const UnitId> japanese) const;
     float marchHeading(const Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
     bool outnumbers(const Unit &unit, const Unit &target, std::span<const UnitId> ming,
                     std::span<const UnitId> japanese) const;

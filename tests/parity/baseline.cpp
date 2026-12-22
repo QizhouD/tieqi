@@ -183,9 +183,9 @@ TEST_CASE("slow terrain doctrine baseline: fewer Japanese losses, and waiting is
     CHECK(jpLost(scripted) < jpLost(battles(PolicyKind::Scripted, AiDoctrine::Pursue)));
     CHECK(jpLost(raid) < jpLost(battles(PolicyKind::Raid, AiDoctrine::Pursue)));
 
-    // Recorded on 2026-12-22: 77 wins and 23 commanders fallen.
-    CHECK(std::abs(countWins(scripted) - 77) <= 15);
-    CHECK(std::abs(countCommanderKilled(scripted) - 23) <= 15);
+    // Recorded on 2026-12-22: 70 wins and 30 commanders fallen.
+    CHECK(std::abs(countWins(scripted) - 70) <= 15);
+    CHECK(std::abs(countCommanderKilled(scripted) - 30) <= 15);
     // Sitting still until the road opens must cost the player: under a third of the army gets away.
     CHECK(percentile(column(wait, [](const RunResult &result) { return result.savedRate; }), 0.5) < 0.35f);
 }

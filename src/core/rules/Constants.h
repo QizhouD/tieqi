@@ -248,6 +248,7 @@ inline constexpr float kAiPostWetGun = 0.2f;
 inline constexpr float kAiPostGapSide = 68.f;
 inline constexpr float kAiPostGapDepth = 36.f;
 inline constexpr float kAiAnyReach = 1.0e6f;
+inline constexpr float kAiPathClear = 50.f;
 inline constexpr float kAiPostSlop = 12.f;
 // Terrain doctrine: receiving charges, limited counterattacks, falling back.
 inline constexpr float kAiBraceMeters = 300.f;

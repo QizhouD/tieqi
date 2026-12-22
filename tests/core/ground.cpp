@@ -188,6 +188,29 @@ TEST_CASE("the vanguard waits, then advances by bounds with guns and foot taking
     CHECK(gap > 60.f);
 }
 
+TEST_CASE("companies do not march through each other") {
+    const GameData data = flatField();
+    Battle battle(data.defs, data.scenario, 1);
+    keep(battle, {"van_yari", "van_teppo_left", "liaodong_center"});
+    Unit &yari = named(battle, "van_yari");
+    Unit &guns = named(battle, "van_teppo_left");
+    named(battle, "liaodong_center").pos = {450.f, 300.f};
+    // The guns are already in range and stay there, square in front of the spears.
+    guns.pos = {450.f, 415.f};
+    guns.post = guns.pos;
+    yari.pos = {450.f, 480.f};
+    yari.post = yari.pos;
+    release(battle);
+    for (int i = 0; i < 400; ++i) {
+        BattleAccess::unit(battle, battle.sceneUnit("liaodong_center").value()).men = 500.f;
+        battle.step();
+        CHECK(gapOf(yari.pos, guns.pos) > 45.f);
+        if (yari.stance == AiStance::Bound && yari.post) {
+            CHECK(distanceToSegment(guns.pos, yari.pos, *yari.post) > 45.f);
+        }
+    }
+}
+
 TEST_CASE("shaken foot falls back when no enemy is near") {
     const GameData data = flatField();
     Battle battle(data.defs, data.scenario, 1);

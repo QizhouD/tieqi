@@ -97,14 +97,30 @@ bool chargesAt(const Unit &rider, const Unit &self) {
            std::fabs(angDiff(bearing(rider.pos, self.pos), rider.facing)) < kAiBraceArc;
 }
 
+// Companies cannot march through each other, so a post behind a neighbour would only end in shoving.
+bool Battle::pathClear(const Unit &unit, Vec2 point, std::span<const UnitId> japanese) const {
+    for (UnitId id : japanese) {
+        const Unit &other = units_[id];
+        if (other.id == unit.id || other.isFragment) {
+            continue;
+        }
+        const float now = distance(unit.pos, other.pos);
+        const float closest = distanceToSegment(other.pos, unit.pos, point);
+        if (closest < kAiPathClear && closest < now - 1.f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The best ground within radius of the anchor, less the walk to it. Posts keep clear of the rest of the line, and the
-// nearest Ming unit able to fight stays between standoff and reach away.
-Vec2 Battle::choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
-                        std::span<const UnitId> ming, std::span<const UnitId> japanese) const {
+// nearest Ming unit able to fight stays between standoff and reach away, and the way there does not run through another
+// company. Nothing when no such ground is left.
+std::optional<Vec2> Battle::choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
+                                       std::span<const UnitId> ming, std::span<const UnitId> japanese) const {
     const bool guns = typeOf(unit).ai == AiRole::Gunner;
-    Vec2 best = anchor;
+    std::optional<Vec2> best;
     float bestScore = 0.f;
-    bool found = false;
     const int steps = static_cast<int>(radius / kAiPostStep);
     for (int row = -steps; row <= steps; ++row) {
         for (int col = -steps; col <= steps; ++col) {
@@ -144,12 +160,11 @@ Vec2 Battle::choosePost(const Unit &unit, Vec2 anchor, float radius, float stand
                     break;
                 }
             }
-            if (crowded) {
+            if (crowded || !pathClear(unit, point, japanese)) {
                 continue;
             }
             const float score = groundCover(scenario_.map, point, toward, guns) - kAiPostTravel * walk;
-            if (!found || score > bestScore) {
-                found = true;
+            if (!best || score > bestScore) {
                 best = point;
                 bestScore = score;
             }
@@ -298,14 +313,17 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
         threatened = threatened || (rider.recoverSec <= 0.f && reach < kAiThreatMeters);
     }
     if (!unit.post) {
-        unit.post = choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese);
+        unit.post = choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese).value_or(unit.pos);
     }
     const float face = focus == nullptr ? unit.facing : bearing(unit.pos, focus->pos);
     const bool pressing = !unit.vanguard || static_cast<float>(tick_) * kTickSeconds > scenario_.ai.vanguardHoldSec;
     const float standoff = standoffOf(typeOf(unit).ai);
     if (pressing && unit.stance != AiStance::Bound && distance(unit.pos, *unit.post) > kAiPostSlop) {
         // The line is moving up anyway, so dig in here instead of walking back.
-        unit.post = threatened ? unit.pos : choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese);
+        const bool returning = unit.stance == AiStance::Counter && !threatened;
+        unit.post = returning
+                        ? choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese).value_or(unit.pos)
+                        : unit.pos;
         unit.stance = AiStance::Bound;
     }
     const float away = distance(unit.pos, *unit.post);
@@ -321,11 +339,12 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
         const float way = gap > kAiMarchMeters ? marchHeading(unit, ming, japanese) : face;
         const Vec2 anchor = unit.pos + heading(way) * stride;
         const float reach = gap > kAiMarchMeters ? gap : gap - stride + kAiBoundSlop;
-        const Vec2 next = choosePost(unit, anchor, kAiBoundRadius, standoff - kAiBoundSlop, reach, ming, japanese);
-        if (distance(next, unit.pos) > kAiPostSlop) {
+        const std::optional<Vec2> next =
+            choosePost(unit, anchor, kAiBoundRadius, standoff - kAiBoundSlop, reach, ming, japanese);
+        if (next && distance(*next, unit.pos) > kAiPostSlop) {
             unit.post = next;
             unit.stance = AiStance::Bound;
-            march(unit, next, face);
+            march(unit, *next, face);
             return;
         }
     }

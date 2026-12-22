@@ -1255,7 +1255,8 @@ local superiority   ours  = u + steady Japanese companies (no generals, no remna
 no post yet -> post = best ground within 70 m
 pressing = not vanguard, or t > vanguard_hold_sec          (being attacked early does not release the line)
 threatened = a Ming unit able to fight with recoverSec 0 within 170
-pressing and pushed or drawn more than 12 m off the post -> new post here (exactly here if threatened)
+pressing and pushed or drawn more than 12 m off the post -> new post exactly here; when coming back from
+                                                          a counterattack unthreatened, the best ground within 70 m
 more than 12 m from the post and not threatened -> Move(post)
 pressing, nearest fighting Ming unit farther than standoff + 15, and it is u's turn -> bound of at most 90 m to the best
                                                           ground within 50 m of that point -> Move(new post)
@@ -1269,7 +1270,8 @@ turn                farther than 300 m from the enemy everyone marches in parall
 ground score at p   0.6 * front + 0.2 * left + 0.2 * right - 0.004 * metres walked, on a 10 m grid
                     front, left, right: 1 - the paddy and uphill charge factors for a rider 24 m away at 0 and +-1.05 rad
                     gunners add 0.5 * the mean slowing of cavalry over the 100 m in front, less 0.2 for standing in a paddy
-                    points are skipped when another post is within 68 m sideways and 36 m in depth
+                    points are skipped when another post is within 68 m sideways and 36 m in depth, or when the straight way
+                    there passes within 50 m of another company; with none left, u stays where it is
 ```
 
 The AI therefore uses the same terrain factors that the player's charges are resolved with; no combat rule changed for it. The enemy unit card shows the current action as a tag (`stance.*`).
@@ -1755,13 +1757,13 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 | Policy | Doctrine | Major / minor / costly / defeat | Median end tick | Median share saved | Median Ming lost | Median Japanese lost |
 | --- | --- | --- | --- | --- | --- | --- |
 | passive | pursue | 0 / 0 / 2 / 98 | 1615 | 0.00 | 972 | 423 |
-| passive | terrain | 0 / 3 / 34 / 63 | 2276 | 0.08 | 1399 | 435 |
+| passive | terrain | 0 / 5 / 66 / 29 | 1800 | 0.22 | 1182 | 278 |
 | scripted | pursue | 0 / 25 / 23 / 52 | 2283 | 0.25 | 1659 | 1116 |
-| scripted | terrain | 0 / 54 / 23 / 23 | 2266 | 0.43 | 1837 | 862 |
+| scripted | terrain | 0 / 48 / 22 / 30 | 2266 | 0.38 | 1943 | 897 |
 | raid | pursue | 0 / 33 / 59 / 8 | 1075 | 0.30 | 1362 | 1508 |
-| raid | terrain | 0 / 40 / 51 / 9 | 1075 | 0.31 | 1359 | 1288 |
+| raid | terrain | 0 / 44 / 49 / 7 | 1075 | 0.32 | 1343 | 1303 |
 | wait | pursue | 0 / 3 / 8 / 89 | 1615 | 0.00 | 964 | 422 |
-| wait | terrain | 0 / 28 / 70 / 2 | 1822 | 0.28 | 1101 | 398 |
+| wait | terrain | 0 / 0 / 100 / 0 | 1800 | 0.26 | 1164 | 277 |
 
 `tests/parity/baseline.cpp` checks both: `pursue` against the prototype, and `terrain` against its own record (scripted wins and commander fallen within 15 points, fewer Japanese losses than `pursue` under scripted and raid, and a median share saved below 0.35 for wait).
 
