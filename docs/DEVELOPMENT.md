@@ -1510,6 +1510,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Left-click an own counter: select it; Shift adds or removes. Left-drag on empty ground by more than 6 pixels: box-select own units (Shift adds).
 - With a selection: left-click the ground to move, left-click an enemy to attack; right-click likewise moves or attacks. With touch, tapping an enemy first enters "pending confirmation" and shows the preview; the order is given on a second tap or on "confirm attack".
 - Picking: a hit is inside the medallion's square (expanded by 4 pixels; smaller in the near view, V12) or inside the unit's formation (expanded by 3 m); with several hits, the nearest centre wins.
+- Key events whose key is unknown, as letters are while an IME is on, are read from their physical scancode (V13).
 - Hotkeys: Space starts the battle or pauses and resumes; 1, 2, 3 switch to 0.5×, 1×, 2× speed; H hold; R retreat to the north exit; F split; G join; Ctrl+A selects every own unit able to fight (V11; A alone pans the camera); Esc clears the selection and pending confirmation; W A S D or the arrow keys pan the camera, Shift faster; Home shows the whole map. Orders can be given while paused; none are accepted before the battle starts or after it ends.
 - Giving an order passes the selection list and click point to `submit()` unchanged; filtering and formation offsets happen in the core. New units from a split and merged units update the selection list through the Split and Merged events.
 - Script coordinates are logical pixels: `click`, `rclick`, `shiftclick`, `touchclick`, and `move` take `x y`; `drag` and `shiftdrag` take `x0 y0 x1 y1`. Keys are held with `down` and released with `up` (`LControl` or `Ctrl` for Control, so Ctrl+A is `down LControl`, `press A`, `up LControl`); `click`, `rclick`, and `shiftclick` first add a `move` to the same point and then press, so hovering matches a real mouse; `touchclick` does not. The script clock is zeroed on the first frame, so time spent loading does not count. Commands are accepted from the tick after Space starts the battle. Before the battle starts the phase is still 0.
@@ -1756,6 +1757,7 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V10 | Crisp floating text in the near view | V8 | M5 |
 | V11 | Keyboard camera and opening view | V10 | M5 |
 | V12 | No character counters on the map | V11 | M5 |
+| V13 | Keys work with a Chinese IME on | V12 | M5 |
 
 Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
@@ -2038,6 +2040,18 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   the medallion still select; screenshots at 1×, at 2.2× with nothing selected, and at 2.2× with a selection or hover
   showing the strip; the 100-battle baseline and the tick-by-tick comparison are unchanged; perf within budget.
 - Status: done. See "Counters" in the Presentation spec.
+
+### V13 Keys work with a Chinese IME on
+
+- Why: found by the author in the demo: W A S D did nothing. With an IME on (Microsoft Pinyin is the default input
+  method on a Chinese Windows), Windows reports letter keys as VK_PROCESSKEY, which SFML turns into `Key::Unknown`, so
+  keyboard panning and the letter hotkeys (H, R, F, G, Ctrl+A) never reached the game. Scripted runs never go through
+  this path, which is why the V11 tests passed.
+- Do: a key event whose key is unknown is read from its physical scancode, by position on a US layout
+  (`keyFromEvent` in `src/app/HeldKeys.h`), for held keys and for hotkeys. Keys the layout names stay as they are.
+- Acceptance: a unit test for masked letters, digits, arrows, and modifiers; the real game, sent W A S D the way the
+  IME sends them (VK_PROCESSKEY with the key's scancode), pans the camera, and did not before.
+- Status: done. See "Input" in the Presentation spec.
 
 ## Glossary
 

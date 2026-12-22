@@ -232,11 +232,12 @@ void Window::poll() {
             done_ = true;
         } else if (const auto *key = event->getIf<sf::Event::KeyPressed>()) {
             if (!scripted_) {
-                if (key->code == sf::Keyboard::Key::F5) {
+                const sf::Keyboard::Key code = keyFromEvent(key->code, key->scancode);
+                if (code == sf::Keyboard::Key::F5) {
                     fullscreen_ = !fullscreen_;
                     create();
-                } else {
-                    pressed_.push_back(key->code);
+                } else if (code != sf::Keyboard::Key::Unknown) {
+                    pressed_.push_back(code);
                 }
             }
         } else if (const auto *resized = event->getIf<sf::Event::Resized>()) {

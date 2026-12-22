@@ -365,3 +365,33 @@ TEST_CASE("an opening that cannot fit the player's units uses 2.2x on their cent
     small.add({440.f, 500.f}, 20.f);
     CHECK(fitOpening(small, kMapW, kMapH).level == doctest::Approx(kMaxZoom));
 }
+
+TEST_CASE("keys masked by an IME are read from their scancodes") {
+    // Microsoft Pinyin reports letter keys as VK_PROCESSKEY, which SFML turns into Key::Unknown.
+    using Key = sf::Keyboard::Key;
+    using Scan = sf::Keyboard::Scan;
+    CHECK(keyFromEvent(Key::Unknown, Scan::W) == Key::W);
+    CHECK(keyFromEvent(Key::Unknown, Scan::A) == Key::A);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Z) == Key::Z);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Num1) == Key::Num1);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Num9) == Key::Num9);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Num0) == Key::Num0);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Space) == Key::Space);
+    CHECK(keyFromEvent(Key::Unknown, Scan::Up) == Key::Up);
+    CHECK(keyFromEvent(Key::Unknown, Scan::LShift) == Key::LShift);
+    CHECK(keyFromEvent(Key::Unknown, Scan::F12) == Key::Unknown);
+    // A key the layout already named is kept, so other layouts keep their own letters.
+    CHECK(keyFromEvent(Key::Q, Scan::A) == Key::Q);
+
+    HeldKeys held;
+    sf::Event::KeyPressed masked;
+    masked.code = Key::Unknown;
+    masked.scancode = Scan::D;
+    held.apply(sf::Event(masked));
+    CHECK(panKeys(held).right);
+    sf::Event::KeyReleased up;
+    up.code = Key::D;
+    up.scancode = Scan::D;
+    held.apply(sf::Event(up));
+    CHECK_FALSE(panKeys(held).right);
+}
