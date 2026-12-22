@@ -142,6 +142,7 @@ if(TQ_BUILD_TESTS)
         tests/replay/replay.cpp
         tests/parity/duel.cpp
         tests/parity/baseline.cpp
+        tests/app/battle_number.cpp
         tests/app/shell.cpp
         tests/app/pieces.cpp
         tests/app/orders.cpp

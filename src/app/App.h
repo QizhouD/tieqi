@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AudioManager.h"
+#include "app/BattleNumber.h"
 #include "app/CameraControl.h"
 #include "app/CombatFx.h"
 #include "app/Effects.h"
@@ -30,6 +31,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -50,6 +52,9 @@ class App {
     void setLanguage(const std::string &language);
     void saveSettings() const;
     void restart();
+    void playNumber(std::uint64_t number);
+    void commitNumber();
+    bool typeNumber(const KeyPress &press);
     void issue(Command command);
     void queueSfx();
     void playDue();
@@ -95,7 +100,12 @@ class App {
     StartView startView_ = StartView::Opening;
     Hud hud_;
     bool running_ = false;
+    // The battle number shown to the player. Restarting keeps it; a new battle draws another from numbers_ (G1).
     std::uint64_t seed_ = 1;
+    std::mt19937_64 numbers_;
+    NumberEntry numberEntry_;
+    // A loaded replay: its orders only fit its own number.
+    bool replaying_ = false;
     bool aiEnabled_ = true;
 
     struct Cue {

@@ -671,6 +671,40 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         const float cardY = 70.f;
         const float textX = cardX + 24.f;
         const float textW = cardW - 48.f;
+        const auto labelWidth = [&](const char *key) {
+            return pen.measure(*pen.body, strings.text(key), fontPx(13.f, pen.scale), false) / pen.scale + 22.f;
+        };
+        // The battle number, centred: a label, the number (click it to type one), and a button that draws another.
+        const auto drawNumberRow = [&](float &rowY) {
+            const std::string label = strings.text("ui.number");
+            const float nameW = pen.measure(*pen.body, label, fontPx(13.f, pen.scale), false) / pen.scale + 10.f;
+            const float boxW = 84.f;
+            const float drawW = frame.numberLocked ? 0.f : labelWidth("ui.number.new");
+            const float gap = frame.numberLocked ? 0.f : 8.f;
+            float x = cardX + (cardW - nameW - boxW - gap - drawW) * 0.5f;
+            pen.text(*pen.body, label, 13.f, x, rowY + 5.f, kInk, false);
+            x += nameW;
+            const bool typing = frame.numberTyped.has_value();
+            const std::string shown =
+                typing ? std::string(*frame.numberTyped) + "_" : std::to_string(frame.battleNumber);
+            pen.fill(x, rowY, boxW, 28.f, kCream);
+            pen.stroke(x, rowY, boxW, 28.f, typing ? kCinnabar : rgb(0xb9a57c));
+            pen.text(*pen.body, shown, 14.f, x + boxW * 0.5f, rowY + 4.f, kInk, false, 0.5f);
+            if (!frame.numberLocked) {
+                click(HudAction::EditNumber, x, rowY, boxW, 28.f);
+                button(x + boxW + gap, rowY, drawW, 28.f, strings.text("ui.number.new"), HudAction::NewBattle, true,
+                       false, false);
+            }
+            rowY += 34.f;
+            if (!frame.numberLocked) {
+                for (const std::string &line :
+                     pen.wrap(*pen.body, strings.text("ui.number.hint"), 12.f, textW, false)) {
+                    pen.text(*pen.body, line, 12.f, cardX + cardW * 0.5f, rowY, rgb(0x7a6346), false, 0.5f);
+                    rowY += 16.f;
+                }
+            }
+            rowY += 10.f;
+        };
         if (intro) {
             const float cardH = 900.f;
             pen.fill(cardX, cardY, cardW, cardH, kSilk);
@@ -716,7 +750,8 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             const float goW = 120.f;
             button(cardX + (cardW - goW) * 0.5f, textY + 8.f, goW, 36.f, strings.text("ui.start"), HudAction::ToggleRun,
                    true, false, true);
-            textY += 52.f;
+            textY += 56.f;
+            drawNumberRow(textY);
             for (const std::string &line : pen.wrap(*pen.body, strings.text("ui.intro_fine"), 12.f, textW, false)) {
                 pen.text(*pen.body, line, 12.f, textX, textY, rgb(0x7a6346), false);
                 textY += 16.f;
@@ -737,6 +772,8 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             pen.stroke(cardX, cardY, cardW, cardH, rgb(0xb9a57c));
             float textY = cardY + 18.f;
             pen.text(*pen.body, card.eyebrow, 12.f, textX, textY, rgb(0x7a6346), false);
+            pen.text(*pen.body, strings.text("ui.number") + " " + std::to_string(frame.battleNumber), 12.f,
+                     textX + textW, textY, rgb(0x7a6346), false, 1.f);
             textY += 20.f;
             pen.text(titleFont, card.grade, 64.f, textX, textY, card.victory ? kCinnabar : rgb(0x4a3d32), titleBold);
             textY += 78.f;
@@ -771,9 +808,18 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                 pen.text(*pen.body, line, 12.f, textX, textY, rgb(0x7a6346), false);
                 textY += 16.f;
             }
-            const float goW = 120.f;
-            button(cardX + (cardW - goW) * 0.5f, textY + 8.f, goW, 36.f, strings.text("end.again"), HudAction::Restart,
-                   true, false, true);
+            const float againW = std::max(120.f, labelWidth("end.again"));
+            const float sameW = std::max(120.f, labelWidth("end.same"));
+            if (frame.numberLocked) {
+                button(cardX + (cardW - sameW) * 0.5f, textY + 8.f, sameW, 36.f, strings.text("end.same"),
+                       HudAction::Restart, true, false, true);
+            } else {
+                const float left = cardX + (cardW - againW - 12.f - sameW) * 0.5f;
+                button(left, textY + 8.f, againW, 36.f, strings.text("end.again"), HudAction::NewBattle, true, false,
+                       true);
+                button(left + againW + 12.f, textY + 8.f, sameW, 36.f, strings.text("end.same"), HudAction::Restart,
+                       true, false, false);
+            }
         }
     }
 
@@ -852,8 +898,8 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         rowY += 52.f;
         const float closeW = std::max(
             96.f, pen.measure(*pen.body, strings.text("ui.close"), fontPx(13.f, pen.scale), false) / pen.scale + 22.f);
-        button(cardX + (cardW - closeW) * 0.5f, rowY, closeW, 30.f, strings.text("ui.close"),
-               HudAction::ToggleSettings, true, false, true);
+        button(cardX + (cardW - closeW) * 0.5f, rowY, closeW, 30.f, strings.text("ui.close"), HudAction::ToggleSettings,
+               true, false, true);
     }
 }
 

@@ -1549,6 +1549,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Army cards: Ming "men X / Y · N units able to fight · K units withdrawn" (X includes withdrawn troops); Japanese "men X / Y · N units broken · main body not yet arrived".
 - Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype.
 - Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11, and a hold-Alt line, `ui.help.status`, from V14), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
+- Battle number (G1): 局號 ("battle number") is the battle's seed, shown under the start button and at the top right of the result card. An ordinary start draws one from 1 to 999999 in the presentation layer (`src/app/BattleNumber.h`) and passes it to `Battle`; the simulation's randomness still comes only from that Battle's `tq::Rng`. On the intro card 換一局 ("new number") draws another, and clicking the number lets the player type up to six digits: Enter, Space, or any other control takes it, and Esc or an empty entry keeps the old one. On the result card 再戰 ("fight again") draws a new number and 同局再戰 ("same battle") keeps it; 重開 ("restart") in the top bar also keeps it. Runs with `--seed`, `--replay`, `--script`, `--film`, `--perf`, or `--freeze-at` open on the given seed (default 1), and numbers drawn later in a script repeat from run to run. A replay locks its number, because its orders only fit that battle.
 - Banners: large text with a subtitle, fading in, staying about 2.5 seconds, and fading out; while paused, 暫停中 ("paused") is shown above the battlefield.
 
 ### Audio
@@ -1792,8 +1793,15 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V13 | Keys work with a Chinese IME on | V12 | M5 |
 | V14 | Fixes from play: IME off, wording, Ctrl+A timing | V13 | M5 |
 | V15 | Every soldier for himself: individual soldiers, figures, combat, and sound | V14 | M5 |
+| G1 | A new battle every time: battle numbers | V15 | M6 |
+| G2 | Version 0.2.0, compile database, frame rate on a real graphics card | G1 | M6 |
+| G3 | Difficulty levels and a check of the grading, after the enemy AI change | G1 | M6 |
+| G4 | Main menu and full settings | G1 | M6 |
+| G5 | Playable tutorial | G4 | M6 |
+| G6 | Music | G1 | M6 |
+| G7 | Replay after the battle | G4 | M6 |
 
-Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
+Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects; M6 the one battle as a complete game (order chosen by the author on 2026-12-22; G2 to G7 get their full card text when each is taken). M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
 ### B0 Repository skeleton and CI
 
@@ -2112,6 +2120,15 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   the number on screen follows the rules; a volley is spread over several ticks; the 100-battle baseline is unchanged;
   the author plays it on Windows.
 - Status: done, accepted by the author on 2026-12-22. See "Individual soldiers", "Figures", and "Combat effects".
+
+### G1 A new battle every time
+
+- Why: the game always started on seed 1, and playing again reused it, so the dice were the same in every battle.
+- Do: draw a battle number for each new battle, show it on the intro and result cards, and let the player keep it or
+  type one. Presentation only: `src/core` untouched.
+- Acceptance: two starts in a row differ; the same number and the same orders give the same battle; scripts, films,
+  `--perf`, `--freeze-at`, replays, and `--seed` still open on their given number.
+- Rules: see "Battle number" under "Interface".
 
 ## Glossary
 
