@@ -2111,7 +2111,7 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
 - Acceptance: the battle hash is the same with and without the layer; the same soldiers at any frame pacing; no jumps;
   the number on screen follows the rules; a volley is spread over several ticks; the 100-battle baseline is unchanged;
   the author plays it on Windows.
-- Status: done, except the author's check. See "Individual soldiers", "Figures", and "Combat effects".
+- Status: done, accepted by the author on 2026-12-22. See "Individual soldiers", "Figures", and "Combat effects".
 
 ## Glossary
 
