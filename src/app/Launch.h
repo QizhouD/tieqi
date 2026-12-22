@@ -7,6 +7,10 @@
 
 namespace tq {
 
+// Where the camera starts, and returns to after a restart (V11). Opening is a near view of the player's army;
+// overview is the whole map at 1x, as the prototype shows it.
+enum class StartView : std::uint8_t { Opening, Overview };
+
 struct LaunchOptions {
     std::string scenario = "byeokjegwan";
     std::uint64_t seed = 1;
@@ -18,6 +22,7 @@ struct LaunchOptions {
     bool seedSet = false;
     bool perf = false;
     std::optional<std::uint32_t> freezeAt;
+    StartView startView = StartView::Opening;
     // Writes the placeholder soldier atlas to this PNG and exits, as a template for artists.
     std::filesystem::path dumpAtlas;
 };

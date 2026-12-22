@@ -41,6 +41,7 @@ class App {
     void stepSim();
     void drawFrame();
     void handleInput();
+    void panCamera(float realSeconds);
     void applyHud(HudAction action);
     void setLanguage(const std::string &language);
     void saveSettings() const;
@@ -83,6 +84,7 @@ class App {
     float animTime_ = 0.f;
     OrderState orders_;
     CameraControl camera_;
+    StartView startView_ = StartView::Opening;
     Hud hud_;
     bool running_ = false;
     std::uint64_t seed_ = 1;

@@ -1065,6 +1065,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
 - `deployment`: the units at the start; array order is UnitId order.
 - `groups`: groups of units spawned as phases advance and when reinforcements arrive; units start at `spawn`, are entering, and march to `rally`.
 - `flow`, `ai`, `result`: scenario flow, the AI's scenario parameters, and grade thresholds; see "Rule spec" and "AI spec" for their meaning.
+- `opening_view` (optional, V11): where the camera opens, `zoom` (1 to 4) and `focus` (a world point in metres inside the map, the centre of the battlefield view). Presentation only: it is loaded into `GameData`, not the core `ScenarioDef`. Without it the app fits the player's units; see "Window and layout".
 
 ```jsonc
 // data/scenarios/byeokjegwan.json
@@ -1135,7 +1136,8 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
     ]
   },
   "ai": { "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
-  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 }
+  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
+  "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }
 ```
 
@@ -1209,7 +1211,7 @@ Other unit names (zh-Hant): 家丁左營, 家丁右營, 遼騎左營, 遼騎中�
 
 - Missing required fields, wrong types, and unknown fields are all errors (an unknown field is most likely a typo).
 - Value ranges: men > 0; walk > 0; run is 0 or at least walk; turn > 0; impact ≥ 0; melee, defense, armor > 0; 0 < morale ≤ 100; frontage, depth > 0; range and reload appear together and are both greater than 0; unit types with general must have aura > 0, and those without must not have aura.
-- Scenario: every referenced unit type exists; unit ids are unique across the file; `commander` points to a Ming general in deployment; `grand_assault.general` points to a unit in some group; every `spawn_group` exists; starting units are inside the map, and group spawn points may be up to 90 m outside it.
+- Scenario: every referenced unit type exists; unit ids are unique across the file; `commander` points to a Ming general in deployment; `grand_assault.general` points to a unit in some group; every `spawn_group` exists; starting units are inside the map, and group spawn points may be up to 90 m outside it; `opening_view`, when present, has exactly `zoom` between 1 and 4 and a `focus` inside the map.
 - Strings: every key referenced in the data must exist in zh-Hant; missing keys in other languages only warn.
 - The loader has both positive and negative cases in `tests/data/`: the complete data passes, and each kind of error has a bad file with an assertion that the reported path is correct.
 
@@ -1324,6 +1326,8 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 - Logical resolution 1600 × 1000. The default window is at most 90% of the desktop (rounded down), and the window has no maximum size. The minimum size is the smaller of 1280 × 800 and 90% of the desktop, so a 1366 × 768 screen still fits. At any window aspect ratio, letterboxing keeps the logical aspect ratio. The battlefield rectangle is the canvas measured on the prototype at 1600×1000: (17, 55), 1216×932. The `.field` outer frame is (16, 54), 1218×934; the extra is a 1px border and is not part of the canvas. The top bar sits above the canvas and the right panel to its right.
 - The system window title uses the string game.title.
 - The battlefield is the logical screen minus the top bar and the right panel, given by `battlefieldRect()`. The map is centred in this area with scale `sc = min((battlefield width - 20) / W, (battlefield height - 20) / H)`. Unit drawing and mouse conversion both use this rectangle. The prototype has no zoom or pan; V1 adds them: the mouse wheel zooms 1× to 4× around the cursor (×1.25 per notch), middle-drag pans, right-drag pans once zoomed in (more than 6 pixels; a right click still orders, and at 1× right-drag does nothing), and Home resets to 1×. Zoom 1 is the whole map, laid out exactly as before. A zoomed view is clamped so it never shows anything beyond the map edge, and an axis that fits on screen stays centred. Every conversion between pointer and world (`mapCamera`, `worldFromLogical`, `logicalFromWorld`) takes the zoom, so picking and orders stay accurate. The base map and ground marks are rendered at 3 pixels per metre with mipmaps, so they stay sharp at 4×. Scripts can `wheel x y notches`, `mdrag x0 y0 x1 y1`, and `rdrag x0 y0 x1 y1`.
+- Keyboard camera (V11): W A S D and the arrow keys pan at 800 logical pixels per real second (Shift ×2), diagonals normalised, so a key moves the view the same screen distance at every zoom; it runs on real frame time, so game speed, pause, and hit-stop do not change it, and at 1× nothing moves. Held keys come from the window's press and release events, never `sf::Keyboard::isKeyPressed`, so a script's `down` and `up` drive them; losing focus (and recreating the window for F5) clears them. Keyboard panning stops while the settings card, the intro, or the result overlay is open, and while Ctrl is held. It is presentation only and never enters replays.
+- Opening view (V11): the battle opens, and reopens after 重開 ("restart"), on a near view instead of 1×. A scenario's `opening_view` gives the zoom and focus; byeokjegwan uses 2.2× at (440, 475), which shows all six Ming units with their banners and the front ranks of the Japanese vanguard at the bottom edge. Without it, the view is the closest that holds every player unit's formation plus 30 m, never below 2.2× (`kNearFadeEnd`); when that does not fit, it is 2.2× centred on the player's units. Home still goes to the 1× overview. `--start-view overview|opening` (default opening) chooses the start; `tools/parity/shots.mjs` and any screenshot compared with the prototype pass `overview`, which is laid out exactly as before.
 - Unit positions and facings are drawn interpolated as `prev + (cur - prev) * alpha`, where alpha is the fraction of a tick left in the main loop accumulator. The brokenSec used for flipping is drawn as `brokenSec + kTickSeconds × (1 − alpha)`, one tick behind like the position, so the flip is continuous at 0.5× speed too.
 
 ### Time
@@ -1486,9 +1490,9 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Left-click an own counter: select it; Shift adds or removes. Left-drag on empty ground by more than 6 pixels: box-select own units (Shift adds).
 - With a selection: left-click the ground to move, left-click an enemy to attack; right-click likewise moves or attacks. With touch, tapping an enemy first enters "pending confirmation" and shows the preview; the order is given on a second tap or on "confirm attack".
 - Picking: a hit is inside the counter square (expanded by 4 pixels) or inside the unit's formation (expanded by 3 m); with several hits, the nearest centre wins.
-- Hotkeys: Space starts the battle or pauses and resumes; 1, 2, 3 switch to 0.5×, 1×, 2× speed; H hold; R retreat to the north exit; F split; G join; A selects every own unit able to fight; Esc clears the selection and pending confirmation. Orders can be given while paused; none are accepted before the battle starts or after it ends.
+- Hotkeys: Space starts the battle or pauses and resumes; 1, 2, 3 switch to 0.5×, 1×, 2× speed; H hold; R retreat to the north exit; F split; G join; Ctrl+A selects every own unit able to fight (V11; A alone pans the camera); Esc clears the selection and pending confirmation; W A S D or the arrow keys pan the camera, Shift faster; Home shows the whole map. Orders can be given while paused; none are accepted before the battle starts or after it ends.
 - Giving an order passes the selection list and click point to `submit()` unchanged; filtering and formation offsets happen in the core. New units from a split and merged units update the selection list through the Split and Merged events.
-- Script coordinates are logical pixels: `click`, `rclick`, `shiftclick`, `touchclick`, and `move` take `x y`; `drag` and `shiftdrag` take `x0 y0 x1 y1`. `click`, `rclick`, and `shiftclick` first add a `move` to the same point and then press, so hovering matches a real mouse; `touchclick` does not. The script clock is zeroed on the first frame, so time spent loading does not count. Commands are accepted from the tick after Space starts the battle. Before the battle starts the phase is still 0.
+- Script coordinates are logical pixels: `click`, `rclick`, `shiftclick`, `touchclick`, and `move` take `x y`; `drag` and `shiftdrag` take `x0 y0 x1 y1`. Keys are held with `down` and released with `up` (`LControl` or `Ctrl` for Control, so Ctrl+A is `down LControl`, `press A`, `up LControl`); `click`, `rclick`, and `shiftclick` first add a `move` to the same point and then press, so hovering matches a real mouse; `touchclick` does not. The script clock is zeroed on the first frame, so time spent loading does not count. Commands are accepted from the tick after Space starts the battle. Before the battle starts the phase is still 0.
 
 ### Interface
 
@@ -1500,7 +1504,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Preview card: appears when an enemy is hovered or pending confirmation and there is a selection. The title is "charge preview · front" or "melee preview · flank" (with "(by X)" for a multi-selection), a large multiplier, a coloured verdict, the modifier list (base values written as numbers, multipliers as "×v", vermilion above 1 and grey-blue below 1), and hints. The melee preview's base value meleePower already includes wavering, reforming, paddy, cavalry tiring, and similar factors; "cavalry tiring in melee" in the list is only an explanation and is not multiplied again.
 - Army cards: Ming "men X / Y · N units able to fight · K units withdrawn" (X includes withdrawn troops); Japanese "men X / Y · N units broken · main body not yet arrived".
 - Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype.
-- Intro overlay: historical background, cavalry essentials, controls, and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
+- Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
 - Banners: large text with a subtitle, fading in, staying about 2.5 seconds, and fading out; while paused, 暫停中 ("paused") is shown above the battlefield.
 
 ### Audio
@@ -1730,6 +1734,7 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | V8 | Near-view effects | V5 | M5 |
 | V9 | Ming banner art: a real dragon banner, no characters | V6 | M5 |
 | V10 | Crisp floating text in the near view | V8 | M5 |
+| V11 | Keyboard camera and opening view | V10 | M5 |
 
 Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects. M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
@@ -1975,6 +1980,27 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   comparison are unchanged; perf within budget.
 - Status: done. See "Events: effects, sound, and battle log" in the Presentation spec.
 
+### V11 Keyboard camera and opening view
+
+- Why: found by the author in play. The camera cannot be moved with the keyboard, and the battle opens on the whole
+  map at 1×, where only blocks and counter glyphs show and no soldiers.
+- Do: W A S D and the arrow keys pan the camera (diagonals normalised, Shift doubles the speed), at a speed in
+  screen pixels per real second, so it feels the same at every zoom and ignores game speed and pause. Held keys come
+  from the window's press and release events (never `sf::Keyboard::isKeyPressed`), so `--script` `down` and `up`
+  drive them too; losing focus clears them. The settings card, the intro, and the result overlay stop keyboard panning.
+  Select-all moves from A to Ctrl+A; A alone only pans. The intro's controls gain a camera line (`ui.help.camera`).
+  The battle opens, and reopens after 重開 ("restart"), on a near view of the whole Ming army: scenarios gain an
+  optional `opening_view` (zoom and focus), byeokjegwan sets zoom 2.2 at (440, 475); without it the view fits every
+  player unit, never below 2.2×. Home still goes to the 1× overview. `--start-view overview|opening` (default
+  opening); tools and screenshots compared with the prototype pass `overview`. Presentation and data only, `src/core`
+  untouched; keyboard panning never enters replays.
+- Acceptance: tests that a key pan moves the same screen distance at every zoom and the same total distance under any
+  frame pacing, that losing focus clears held keys, that Ctrl+A selects all and A alone does not, and that
+  `opening_view` is read, validated, and defaulted; opening screenshots in zh-Hant and en, before and after a WASD pan
+  at 3×, and a Ctrl+A selection; the 100-battle baseline and the tick-by-tick comparison are unchanged; perf p95 ≤
+  16.7 ms.
+- Status: done. See "Window and layout" and "Input" in the Presentation spec, and scenarios/byeokjegwan.json in Data formats.
+
 ## Glossary
 
 Code, docs, and PRs use the terms in this table.
@@ -2047,7 +2073,7 @@ When an agent runs into one of these questions it continues with the "default" a
 | Balance | Prototype starting values. In the scripted baseline Li Rusong falls in half the battles, which may be too hard, but values do not change before P1 parity passes | After M2 playtesting |
 | Fatigue system | Not in the demo; only cavalry tiring in melee | After the demo |
 | Fog of war | Not in the demo | After the demo |
-| Camera zoom and pan | Decided: V1, wheel 1× to 4×, middle or right drag, Home resets | Decided |
+| Camera zoom and pan | Decided: V1, wheel 1× to 4×, middle or right drag, Home resets; V11 adds W A S D and arrow keys, select-all moves to Ctrl+A, and the battle opens on a near view | Decided |
 | AI difficulty | One level only | After the demo |
 | Historical check of troops and terrain | Values marked provisional; the intro overlay keeps the prototype's note | Before the demo package |
 | Joseon land perspective | Not in the demo; naval battles to be discussed later | After the demo |

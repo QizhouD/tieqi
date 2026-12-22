@@ -108,7 +108,10 @@ void noteEvents(OrderState &state, const Battle &battle, std::span<const Event> 
 
 bool isPointerAction(std::string_view action);
 std::vector<PointerSample> samplesForScript(const ScriptEvent &event);
-std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std::string &arg);
+// ctrl is whether the script holds a Control key (`down LControl`); select-all is Ctrl+A.
+std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std::string &arg, bool ctrl = false);
+// Whether a script key name is a Control key.
+bool scriptCtrlKey(const std::string &arg);
 
 std::string commandText(const Command &command);
 

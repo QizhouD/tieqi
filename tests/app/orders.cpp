@@ -249,19 +249,32 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     Battle all = makeBattle(data);
     std::ostringstream allScript;
     allScript << "0 press Space\n0.25 click " << text(generalAt.x) << ' ' << text(generalAt.y)
-              << "\n0.40 press A\n0.50 press Esc\n";
+              << "\n0.38 down LControl\n0.40 press A\n0.42 up LControl\n0.50 press Esc\n";
     std::istringstream allIn(allScript.str());
     const ControlPlayback cleared =
         playControlScript(all, allIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(cleared.state.selected.empty());
     CHECK_FALSE(cleared.state.pending.has_value());
 
+    // Select-all is Ctrl+A (V11); A alone pans the camera and selects nothing.
     Battle every = makeBattle(data);
-    std::istringstream everyIn("0 press Space\n0.25 press A\n");
+    std::istringstream everyIn("0 press Space\n0.24 down LControl\n0.25 press A\n0.26 up LControl\n");
     const ControlPlayback everyone =
         playControlScript(every, everyIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(everyone.state.selected.size() == 6);
     CHECK(everyone.state.selected.front() == general);
+
+    Battle plain = makeBattle(data);
+    std::istringstream plainIn("0 press Space\n0.25 press A\n0.30 down A\n0.40 up A\n");
+    const ControlPlayback alone =
+        playControlScript(plain, plainIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+    CHECK(alone.state.selected.empty());
+
+    Battle released = makeBattle(data);
+    std::istringstream releasedIn("0 press Space\n0.24 down LControl\n0.25 up LControl\n0.30 press A\n");
+    const ControlPlayback afterUp =
+        playControlScript(released, releasedIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+    CHECK(afterUp.state.selected.empty());
 
     OrderState state;
     Event split;

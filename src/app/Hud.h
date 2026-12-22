@@ -72,6 +72,12 @@ struct HudFrame {
     const sf::Texture *soldierAtlas = nullptr;
 };
 
+// The intro (before the battle starts) or the result overlay covers the battlefield.
+inline bool introShown(const Battle &battle, bool running) {
+    return !running && battle.phase() == 0 && !battle.isOver();
+}
+inline bool battleOverlay(const Battle &battle, bool running) { return introShown(battle, running) || battle.isOver(); }
+
 class Hud {
   public:
     void reset();

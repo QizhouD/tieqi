@@ -262,4 +262,24 @@ TEST_CASE("scenario files report each validation rule") {
            "spawn_far.json:/groups/jp_main/units/0/spawn: spawn is more than 90 m outside the map");
     expect(scenarioError("missing_string.json"),
            "missing_string.json:/deployment/0/label_key: string table is missing key unit.nope");
+    expect(scenarioError("opening_zoom.json"), "opening_zoom.json:/opening_view/zoom: must be between 1 and 4 (got 5)");
+    expect(scenarioError("opening_focus.json"), "opening_focus.json:/opening_view/focus: must be inside the map");
+    expect(scenarioError("opening_field.json"), "opening_field.json:/opening_view");
+    CHECK_MESSAGE(scenarioError("opening_field.json").find("tilt") != std::string::npos,
+                  scenarioError("opening_field.json"));
+}
+
+TEST_CASE("opening_view is optional presentation data") {
+    const GameData byeok = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    REQUIRE(byeok.openingView.has_value());
+    CHECK(byeok.openingView->zoom == doctest::Approx(2.2f));
+    CHECK(byeok.openingView->focus.x == doctest::Approx(440.f));
+    CHECK(byeok.openingView->focus.y == doctest::Approx(475.f));
+
+    const StringTable zh = loadStrings(sourceRoot() / "data/strings/zh-Hant.json");
+    const GameDefs defs = loadUnits(sourceRoot() / "data/units.json", &zh);
+    // A scenario without opening_view leaves it empty, so the app fits the player's units instead.
+    std::optional<OpeningView> view = OpeningView{};
+    loadScenario(sourceRoot() / "tests/data/scenarios/duel_flat.json", defs, zh, &view);
+    CHECK_FALSE(view.has_value());
 }
