@@ -302,6 +302,7 @@ sf::Keyboard::Key Window::keyFromName(const std::string &name) {
         {"F6", sf::Keyboard::Key::F6},       {"Home", sf::Keyboard::Key::Home},
         {"RShift", sf::Keyboard::Key::RShift}, {"LControl", sf::Keyboard::Key::LControl},
         {"RControl", sf::Keyboard::Key::RControl}, {"Ctrl", sf::Keyboard::Key::LControl},
+        {"LAlt", sf::Keyboard::Key::LAlt},   {"RAlt", sf::Keyboard::Key::RAlt},
     };
     if (const auto found = named.find(name); found != named.end()) {
         return found->second;

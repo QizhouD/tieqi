@@ -1,5 +1,6 @@
 #include "app/UnitView.h"
 
+#include "app/ArmIcons.h"
 #include "app/Pieces.h"
 #include "app/TextCache.h"
 #include "core/rules/Preview.h"
@@ -271,52 +272,108 @@ void appendBlock(sf::VertexArray &tris, const Unit &unit, float alpha, float sc,
     }
 }
 
-void drawGlyph(sf::RenderTarget &target, const sf::Transform &xform, const sf::Font &font, std::string_view text,
-               float worldHeight, float pixelsPerMeter, sf::Color color, Vec2 local) {
-    const long rounded = std::lround(worldHeight * pixelsPerMeter);
-    const unsigned pixels = rounded > 1 ? static_cast<unsigned>(rounded) : 1u;
-    const sf::FloatRect bounds = textBounds(font, pixels, false, text);
-    const float scale = worldHeight / static_cast<float>(pixels);
-    drawText(target, font, pixels, false, text, color, xy(local),
-             {bounds.position.x + bounds.size.x * 0.5f, bounds.position.y + bounds.size.y * 0.5f}, {scale, scale},
-             sf::RenderStates{xform});
+sf::Color withOpacity(sf::Color color, float opacity) {
+    color.a = static_cast<std::uint8_t>(std::lround(static_cast<float>(color.a) * std::clamp(opacity, 0.f, 1.f)));
+    return color;
 }
 
-void drawChit(sf::RenderTarget &target, const Unit &unit, const UnitType &type, const StringTable &strings,
-              const sf::Font &font, float timeSec, float alpha, float sc, bool selected, bool hover, float chitScale) {
+void appendRing(sf::VertexArray &tris, Vec2 centre, float radius, float thickness, sf::Color color, bool dashed) {
+    constexpr int steps = 32;
+    for (int i = 0; i < steps; ++i) {
+        if (dashed && i % 2 == 1) {
+            continue;
+        }
+        const float a0 = kPi * 2.f * static_cast<float>(i) / static_cast<float>(steps);
+        const float a1 = kPi * 2.f * static_cast<float>(i + 1) / static_cast<float>(steps);
+        const Vec2 in0{centre.x + std::cos(a0) * (radius - thickness * 0.5f),
+                       centre.y + std::sin(a0) * (radius - thickness * 0.5f)};
+        const Vec2 out0{centre.x + std::cos(a0) * (radius + thickness * 0.5f),
+                        centre.y + std::sin(a0) * (radius + thickness * 0.5f)};
+        const Vec2 in1{centre.x + std::cos(a1) * (radius - thickness * 0.5f),
+                       centre.y + std::sin(a1) * (radius - thickness * 0.5f)};
+        const Vec2 out1{centre.x + std::cos(a1) * (radius + thickness * 0.5f),
+                        centre.y + std::sin(a1) * (radius + thickness * 0.5f)};
+        appendQuad(tris, in0, out0, out1, in1, color);
+    }
+}
+
+// Troop and morale bars, momentum diamonds above them, and the timer arc at their right end. width and the
+// anchor (the top-left of the bars) are in world units; sizes in pixels are divided by sc.
+void appendStatus(sf::VertexArray &tris, const Unit &unit, const UnitType &type, Vec2 anchor, float width, float sc,
+                  float opacity) {
+    const float barH = 3.f / sc;
+    appendRect(tris, anchor.x, anchor.y, width, barH * 2.f + 1.f / sc, withOpacity(rgba(18, 10, 6, 0.6f), opacity));
+    appendRect(tris, anchor.x, anchor.y, width * menFraction(unit.men, unit.maxMen), barH,
+               withOpacity(paint(kMenBar), opacity));
+    appendRect(tris, anchor.x, anchor.y + barH + 1.f / sc, width * moraleFraction(unit.morale), barH,
+               withOpacity(paint(moraleColor(unit.state)), opacity));
+
+    const sf::Color vermilion = withOpacity(rgba(168, 56, 42, 1.f), opacity);
+    for (int i = 0; i < unit.momentum; ++i) {
+        const float x = anchor.x + 3.f / sc + static_cast<float>(i) * 8.f / sc;
+        const float y = anchor.y - 5.f / sc;
+        const float hw = 3.f / sc;
+        const float hh = 3.5f / sc;
+        appendTri(tris, {x, y - hh}, {x + hw, y}, {x, y + hh}, vermilion);
+        appendTri(tris, {x, y - hh}, {x, y + hh}, {x - hw, y}, vermilion);
+    }
+
+    const ArcKind arc = timerArc(unit.state, unit.recoverSec, unit.reloadSec, type.range);
+    float fraction = 0.f;
+    sf::Color arcColor = paint(kRecoverArc);
+    if (arc == ArcKind::Recover) {
+        fraction = recoverFraction(unit.recoverSec);
+    } else if (arc == ArcKind::Reload) {
+        fraction = reloadFraction(unit.reloadSec, type.reload);
+        arcColor = paint(kReloadArc);
+    }
+    if (fraction > 0.f) {
+        const Vec2 at{anchor.x + width + 8.f / sc, anchor.y + barH};
+        const float arcRadius = 5.f / sc;
+        appendDisc(tris, at, arcRadius + 1.5f / sc, withOpacity(rgba(18, 10, 6, 0.75f), opacity));
+        appendArc(tris, at, arcRadius, fraction, 2.f / sc, withOpacity(arcColor, opacity));
+    }
+}
+
+void drawSelection(sf::RenderTarget &target, const Unit &unit, const UnitType &type, const Pose &pose, float sc,
+                   float opacity) {
+    sf::VertexArray mark(sf::PrimitiveType::Triangles);
+    const float x0 = -unit.depth * 0.5f - 3.f;
+    const float y0 = -unit.frontage * 0.5f - 3.f;
+    const float x1 = unit.depth * 0.5f + 3.f;
+    const float y1 = unit.frontage * 0.5f + 3.f;
+    dash(mark,
+         {rotate(pose.pos, pose.facing, {x0, y0}), rotate(pose.pos, pose.facing, {x1, y0}),
+          rotate(pose.pos, pose.facing, {x1, y1}), rotate(pose.pos, pose.facing, {x0, y1}),
+          rotate(pose.pos, pose.facing, {x0, y0})},
+         5.f / sc, 3.f / sc, 2.f / sc, withOpacity(paint(kRecoverArc), opacity));
+    if (type.general && type.aura > 0.f) {
+        constexpr int steps = 64;
+        std::vector<Vec2> ring;
+        ring.reserve(static_cast<std::size_t>(steps) + 1);
+        for (int i = 0; i <= steps; ++i) {
+            const float angle = kPi * 2.f * static_cast<float>(i) / static_cast<float>(steps);
+            ring.push_back({pose.pos.x + std::cos(angle) * type.aura, pose.pos.y + std::sin(angle) * type.aura});
+        }
+        appendStrip(mark, ring, 1.f / sc, withOpacity(rgba(217, 180, 102, 0.35f), opacity));
+    }
+    target.draw(mark);
+}
+
+// Far view (V12): a round medallion with a drawn arm symbol, no text, in the old counter colours, with the status
+// bars under it. It keeps the counter's routing flip and sway.
+void drawMedallion(sf::RenderTarget &target, const Unit &unit, const UnitType &type, float timeSec, float alpha,
+                   float sc, bool selected, bool hover, float opacity) {
     const Pose pose = interpolatedPose(unit, alpha);
-    const float pixels = chitPixels(sc, unit.maxMen, type.men) * chitScale;
-    const float s = pixels / sc;
-    const float h = s * 0.5f;
+    const float s = medallionPixels(sc, unit.maxMen, type.men) / sc;
+    const float r = s * 0.5f;
     const float brokenSec =
         unit.state == UnitState::Broken ? presentedBrokenSec(unit.brokenSec, alpha) : unit.brokenSec;
     const ChitFace face = chitFace(unit.state, brokenSec);
     const ChitColors colors = chitColors(unit.side, type.general, face.back);
 
-    if (selected && chitScale >= 1.f) {
-        sf::VertexArray mark(sf::PrimitiveType::Triangles);
-        const float x0 = -unit.depth * 0.5f - 3.f;
-        const float y0 = -unit.frontage * 0.5f - 3.f;
-        const float x1 = unit.depth * 0.5f + 3.f;
-        const float y1 = unit.frontage * 0.5f + 3.f;
-        dash(mark,
-             {rotate(pose.pos, pose.facing, {x0, y0}), rotate(pose.pos, pose.facing, {x1, y0}),
-              rotate(pose.pos, pose.facing, {x1, y1}), rotate(pose.pos, pose.facing, {x0, y1}),
-              rotate(pose.pos, pose.facing, {x0, y0})},
-             5.f / sc, 3.f / sc, 2.f / sc, paint(kRecoverArc));
-        target.draw(mark);
-        if (type.general && type.aura > 0.f) {
-            sf::VertexArray aura(sf::PrimitiveType::Triangles);
-            constexpr int steps = 64;
-            std::vector<Vec2> ring;
-            ring.reserve(static_cast<std::size_t>(steps) + 1);
-            for (int i = 0; i <= steps; ++i) {
-                const float angle = kPi * 2.f * static_cast<float>(i) / static_cast<float>(steps);
-                ring.push_back({pose.pos.x + std::cos(angle) * type.aura, pose.pos.y + std::sin(angle) * type.aura});
-            }
-            appendStrip(aura, ring, 1.f / sc, rgba(217, 180, 102, 0.35f));
-            target.draw(aura);
-        }
+    if (selected) {
+        drawSelection(target, unit, type, pose, sc, opacity);
     }
 
     sf::Transform xform;
@@ -325,86 +382,48 @@ void drawChit(sf::RenderTarget &target, const Unit &unit, const UnitType &type, 
     xform.scale({face.scaleX, 1.f});
 
     sf::VertexArray body(sf::PrimitiveType::Triangles);
-    const float radius = s * 0.12f;
-    fillRound(body, -h + s * 0.05f, -h + s * 0.08f, s, s, radius, rgba(18, 10, 6, 0.4f));
-    fillRound(body, -h, -h, s, s, radius, paint(colors.face));
-    fillRound(body, -h, -h, s, s * 0.46f, radius, rgba(255, 255, 255, 0.11f));
+    appendDisc(body, {s * 0.05f, s * 0.07f}, r, withOpacity(rgba(18, 10, 6, 0.4f), opacity));
+    appendDisc(body, {}, r, withOpacity(paint(colors.face), opacity));
     if (hover) {
-        strokeRound(body, -h - 2.f / sc, -h - 2.f / sc, s + 4.f / sc, s + 4.f / sc, radius, 2.5f / sc,
-                    unit.side == Side::Ming ? paint(kRecoverArc) : rgba(168, 56, 42, 1.f));
+        appendRing(body, {}, r + 2.5f / sc, 2.5f / sc,
+                   withOpacity(unit.side == Side::Ming ? paint(kRecoverArc) : rgba(168, 56, 42, 1.f), opacity), false);
     }
     const float frame = std::max(1.f / sc, s * 0.06f);
-    if (unit.isFragment && !face.back) {
-        dashRound(body, -h + s * 0.09f, -h + s * 0.09f, s * 0.82f, s * 0.82f, radius * 0.6f, s * 0.12f, s * 0.08f,
-                  frame, paint(colors.edge));
-    } else {
-        strokeRound(body, -h + s * 0.09f, -h + s * 0.09f, s * 0.82f, s * 0.82f, radius * 0.6f, frame,
-                    paint(colors.edge));
-    }
+    const sf::Color edge = withOpacity(paint(colors.edge), opacity);
+    appendRing(body, {}, r * 0.84f, frame, edge, unit.isFragment && !face.back);
     if (type.elite && !face.back) {
-        strokeRound(body, -h + s * 0.17f, -h + s * 0.17f, s * 0.66f, s * 0.66f, radius * 0.4f,
-                    std::max(0.8f / sc, s * 0.03f), paint(colors.edge));
+        appendRing(body, {}, r * 0.68f, std::max(0.8f / sc, s * 0.03f), edge, false);
+    }
+    // A routed medallion shows the grey side with a crack instead of its symbol.
+    const sf::Color ink = withOpacity(paint(colors.glyph), opacity);
+    if (face.back) {
+        appendStrip(body,
+                    {{-r * 0.6f, -r * 0.45f}, {-r * 0.05f, -r * 0.05f}, {-r * 0.2f, r * 0.25f}, {r * 0.55f, r * 0.6f}},
+                    1.2f / sc, ink);
+    } else {
+        const float inner = r * 0.64f;
+        for (const IconTri &tri : armIconShape(armIcon(type))) {
+            appendTri(body, {tri[0].x * inner, tri[0].y * inner}, {tri[1].x * inner, tri[1].y * inner},
+                      {tri[2].x * inner, tri[2].y * inner}, ink);
+        }
     }
     target.draw(body, sf::RenderStates{xform});
 
-    const std::string glyph = face.back ? strings.text("glyph.routed") : strings.text(type.glyphKey);
-    drawGlyph(target, xform, font, glyph, s * 0.62f, sc, paint(colors.glyph), {0.f, s * 0.04f});
-    if (face.back) {
-        sf::VertexArray crack(sf::PrimitiveType::Triangles);
-        appendStrip(crack,
-                    {{-h * 0.8f, -h * 0.6f}, {-h * 0.1f, -h * 0.1f}, {-h * 0.3f, h * 0.3f}, {h * 0.7f, h * 0.75f}},
-                    1.f / sc, rgba(42, 34, 27, 0.55f));
-        target.draw(crack, sf::RenderStates{xform});
-    }
+    sf::VertexArray status(sf::PrimitiveType::Triangles);
+    appendStatus(status, unit, type, {pose.pos.x - r, pose.pos.y + r + 3.f / sc}, s, sc, opacity);
+    target.draw(status);
+}
 
-    sf::VertexArray extras(sf::PrimitiveType::Triangles);
-    if (isFighting(unit.state)) {
-        const float c = std::cos(pose.facing);
-        const float sn = std::sin(pose.facing);
-        const float base = h + 11.f / sc;
-        const float tip = h + 18.f / sc;
-        const float half = 5.f / sc;
-        const Vec2 forward{c, sn};
-        const Vec2 side{-sn, c};
-        const sf::Color wedge = unit.side == Side::Ming ? rgba(168, 56, 42, 1.f) : rgba(47, 58, 86, 1.f);
-        appendTri(extras, xy(pose.pos + forward * tip), xy(pose.pos + forward * base - side * half),
-                  xy(pose.pos + forward * base + side * half), wedge);
-    }
-
-    const float barH = 3.f / sc;
-    const float barY = pose.pos.y + h + 3.f / sc;
-    appendRect(extras, pose.pos.x - h, barY, s, barH * 2.f + 1.f / sc, rgba(18, 10, 6, 0.6f));
-    appendRect(extras, pose.pos.x - h, barY, s * menFraction(unit.men, unit.maxMen), barH, paint(kMenBar));
-    appendRect(extras, pose.pos.x - h, barY + barH + 1.f / sc, s * moraleFraction(unit.morale), barH,
-               paint(moraleColor(unit.state)));
-
-    for (int i = 0; i < unit.momentum; ++i) {
-        const float x =
-            pose.pos.x - static_cast<float>(unit.momentum - 1) * 4.f / sc + static_cast<float>(i) * 8.f / sc;
-        const float y = pose.pos.y - h - 6.f / sc;
-        const float hw = 3.f / sc;
-        const float hh = 3.5f / sc;
-        appendTri(extras, {x, y - hh}, {x + hw, y}, {x, y + hh}, rgba(168, 56, 42, 1.f));
-        appendTri(extras, {x, y - hh}, {x, y + hh}, {x - hw, y}, rgba(168, 56, 42, 1.f));
-    }
-
-    const ArcKind arc = timerArc(unit.state, unit.recoverSec, unit.reloadSec, type.range);
-    float fraction = 0.f;
-    sf::Color arcColor = paint(kRecoverArc);
-    if (arc == ArcKind::Recover) {
-        fraction = recoverFraction(unit.recoverSec);
-        arcColor = paint(kRecoverArc);
-    } else if (arc == ArcKind::Reload) {
-        fraction = reloadFraction(unit.reloadSec, type.reload);
-        arcColor = paint(kReloadArc);
-    }
-    if (fraction > 0.f) {
-        const Vec2 at{pose.pos.x + h, pose.pos.y - h};
-        const float arcRadius = 5.f / sc;
-        appendDisc(extras, at, arcRadius + 1.5f / sc, rgba(18, 10, 6, 0.75f));
-        appendArc(extras, at, arcRadius, fraction, 2.f / sc, arcColor);
-    }
-    target.draw(extras);
+// Near view (V12): no counter. A hovered, selected, or pending unit (or every unit while Alt is held) shows a thin
+// status strip above its banner.
+void drawNearStatus(sf::RenderTarget &target, const Unit &unit, const UnitType &type, float alpha, float sc,
+                    float opacity) {
+    const Pose pose = interpolatedPose(unit, alpha);
+    const float width = kNearStatusPixels / sc;
+    const float above = std::max({unit.frontage * 0.5f, unit.depth * 0.5f, kNearStatusAbove});
+    sf::VertexArray status(sf::PrimitiveType::Triangles);
+    appendStatus(status, unit, type, {pose.pos.x - width * 0.5f, pose.pos.y - above}, width, sc, opacity);
+    target.draw(status);
 }
 
 void appendArrow(sf::VertexArray &tris, Vec2 from, Vec2 to, sf::Color color, float width, float head, bool dashed,
@@ -549,10 +568,9 @@ void drawDragBox(sf::RenderTarget &target, float x0, float y0, float x1, float y
 
 } // namespace
 
-void UnitView::draw(Window &window, const Battle &battle, const StringTable &strings, const sf::Font &glyphFont,
-                    const sf::Font &bodyFont, float timeSec, float alpha, const OrderState &orders,
-                    const std::function<void()> &afterBlocks, const std::function<void()> &afterChits,
-                    float nearBlend, float chitScale, bool allBoxes) const {
+void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFont, float timeSec, float alpha,
+                    const OrderState &orders, const std::function<void()> &afterBlocks,
+                    const std::function<void()> &afterChits, float nearBlend, bool allBoxes) const {
     alpha = std::clamp(alpha, 0.f, 1.f);
     const float sc = std::max(window.pixelsPerMeter(), 1e-3f);
     sf::VertexArray blocks(sf::PrimitiveType::Triangles);
@@ -588,13 +606,21 @@ void UnitView::draw(Window &window, const Battle &battle, const StringTable &str
         window.target().draw(boxes);
     }
 
+    const float farOpacity = 1.f - std::clamp(nearBlend, 0.f, 1.f);
     auto drawSide = [&](Side side) {
         for (const Unit &unit : battle.units()) {
             if (unit.state == UnitState::Gone || unit.side != side) {
                 continue;
             }
-            drawChit(window.target(), unit, battle.typeOf(unit), strings, glyphFont, timeSec, alpha, sc,
-                     chosen(orders.selected, unit.id), outlined(orders, unit.id), chitScale);
+            const UnitType &type = battle.typeOf(unit);
+            const bool selected = chosen(orders.selected, unit.id);
+            const bool hover = outlined(orders, unit.id);
+            if (farOpacity > 0.f) {
+                drawMedallion(window.target(), unit, type, timeSec, alpha, sc, selected, hover, farOpacity);
+            }
+            if (nearBlend > 0.f && (selected || hover || allBoxes)) {
+                drawNearStatus(window.target(), unit, type, alpha, sc, nearBlend);
+            }
         }
     };
     drawSide(Side::Jp);

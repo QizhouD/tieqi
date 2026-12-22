@@ -1,5 +1,7 @@
 #include "app/Pieces.h"
 #include "../../tools/headless/Policy.h"
+#include "app/ArmIcons.h"
+#include "app/Orders.h"
 #include "core/rules/Constants.h"
 #include "core/sim/Battle.h"
 #include "data/Load.h"
@@ -162,4 +164,58 @@ TEST_CASE("a scripted replay's broken unit flips with the battle event") {
     CHECK(routed.back);
     CHECK(routed.scaleX == doctest::Approx(1.f));
     CHECK(chitColors(later.side, battle.typeOf(later).general, true).glyph == Rgba{0x2a, 0x22, 0x1b});
+}
+
+TEST_CASE("each unit type gets its arm symbol, drawn inside the medallion without text") {
+    const GameData data = loadGameData(std::filesystem::path(TQ_SOURCE_DIR) / "data", "byeokjegwan.json");
+    const auto iconOf = [&](const char *id) {
+        const UnitType *type = data.defs.find(id);
+        REQUIRE(type != nullptr);
+        return armIcon(*type);
+    };
+    CHECK(iconOf("lirusong") == ArmIcon::Banner);
+    CHECK(iconOf("tachibana") == ArmIcon::Banner);
+    CHECK(iconOf("kobayakawa") == ArmIcon::Banner);
+    CHECK(iconOf("jiading") == ArmIcon::Horse);
+    CHECK(iconOf("liaodong") == ArmIcon::Horse);
+    CHECK(iconOf("teppo") == ArmIcon::Gun);
+    CHECK(iconOf("yari") == ArmIcon::Spear);
+    CHECK(iconOf("samurai") == ArmIcon::Sword);
+
+    for (const ArmIcon icon : {ArmIcon::Horse, ArmIcon::Gun, ArmIcon::Spear, ArmIcon::Sword, ArmIcon::Banner}) {
+        CAPTURE(static_cast<int>(icon));
+        const std::vector<IconTri> tris = armIconShape(icon);
+        CHECK_FALSE(tris.empty());
+        float area = 0.f;
+        for (const IconTri &tri : tris) {
+            for (const Vec2 &point : tri) {
+                // The unit box, drawn at 0.64 of the medallion radius, stays inside the medallion's ring.
+                CHECK(std::abs(point.x) <= 1.f);
+                CHECK(std::abs(point.y) <= 1.f);
+            }
+            area += std::abs((tri[1].x - tri[0].x) * (tri[2].y - tri[0].y) -
+                             (tri[2].x - tri[0].x) * (tri[1].y - tri[0].y)) *
+                    0.5f;
+        }
+        // Solid enough to read at 1x: at least 7.5% of the unit box.
+        CHECK(area >= 0.3f);
+    }
+}
+
+TEST_CASE("the far-view medallion is smaller than the old counter and still picks its unit") {
+    CHECK(medallionPixels(0.84f, 1000.f, 1000.f) == doctest::Approx(34.f * kMedallionScale));
+    CHECK(medallionPixels(1.f, 250.f, 1000.f) < medallionPixels(1.f, 1000.f, 1000.f));
+
+    const GameData data = loadGameData(std::filesystem::path(TQ_SOURCE_DIR) / "data", "byeokjegwan.json");
+    const Battle battle(data.defs, data.scenario, 1);
+    const float scale = 0.83f;
+    for (const Unit &unit : battle.units()) {
+        if (unit.state == UnitState::Gone) {
+            continue;
+        }
+        CAPTURE(unit.id);
+        const float edge = medallionPixels(scale, unit.maxMen, battle.typeOf(unit).men) / scale * 0.5f;
+        CHECK(pickUnit(battle, unit.pos.x, unit.pos.y, scale, 0.f) == unit.id);
+        CHECK(pickUnit(battle, unit.pos.x, unit.pos.y - edge, scale, 0.f) == unit.id);
+    }
 }
