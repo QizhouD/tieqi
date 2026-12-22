@@ -61,10 +61,10 @@ inline Zoom keyPan(const Zoom &zoom, const PanKeys &keys, float seconds, float m
     return panBy(zoom, -step.x, -step.y, mapW, mapH);
 }
 
-// Hotkeys for orders. Select-all is Ctrl+A (V11); A alone only pans the camera.
-inline std::optional<OrderKey> orderKeyFromKeyboard(sf::Keyboard::Key key, bool ctrl) {
+// Hotkeys for orders. Select-all is Ctrl+A (V11), with Ctrl as it was when A went down; A alone only pans the camera.
+inline std::optional<OrderKey> orderKeyFromKeyboard(const KeyPress &press) {
     using Key = sf::Keyboard::Key;
-    switch (key) {
+    switch (press.key) {
     case Key::Space:
         return OrderKey::Space;
     case Key::Num1:
@@ -82,7 +82,7 @@ inline std::optional<OrderKey> orderKeyFromKeyboard(sf::Keyboard::Key key, bool 
     case Key::G:
         return OrderKey::Join;
     case Key::A:
-        return ctrl ? std::optional<OrderKey>(OrderKey::All) : std::nullopt;
+        return press.ctrl ? std::optional<OrderKey>(OrderKey::All) : std::nullopt;
     case Key::Escape:
         return OrderKey::Cancel;
     default:

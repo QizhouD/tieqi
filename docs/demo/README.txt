@@ -16,11 +16,12 @@ English follows the Traditional Chinese text.
 不需要另外安裝任何執行階段或驅動以外的元件。需要 Windows 10 或 11（64 位元），以及支援 OpenGL 的顯示卡。
 
 【操作】
-- 點選棋子：選中我軍；Shift 多選，拖動框選，Ctrl+A 全選可戰部隊。
+- 點選部隊：選中我軍；Shift 多選，拖動框選，Ctrl+A 全選可戰部隊。
 - 點地面：移動；點敵軍即進攻，距離夠會自動衝鋒。右鍵也可以下令。
 - 懸停敵軍：右側顯示衝擊預估和全部修正項。
 - 快捷鍵：空格 開戰／暫停，1 2 3 變速，H 堅守，R 撤往北口，F 分兵，G 合兵，Esc 取消，F5 全螢幕。
 - 鏡頭：WASD 或方向鍵移動，Shift 加速，滾輪縮放，中鍵拖動，Home 看全圖。
+- 按住 Alt：近景時顯示所有部隊的狀態條（兵力、士氣）。
 - 暫停時也可以下令。開局畫面有騎兵要訣，建議先讀完再開戰。
 
 【設定】
@@ -53,11 +54,12 @@ RUNNING
 Nothing else needs to be installed beyond your graphics driver. Requires Windows 10 or 11 (64-bit) and a graphics card with OpenGL support.
 
 CONTROLS
-- Click a piece: select your unit; Shift to add, drag to box-select, Ctrl+A selects every unit able to fight.
+- Click a unit: select your units; Shift to add, drag to box-select, Ctrl+A selects every unit able to fight.
 - Click the ground: move; click an enemy to attack (units charge when close enough). Right-click works too.
 - Hover an enemy: the right panel shows the charge estimate and every modifier.
 - Keys: Space begin/pause, 1 2 3 speed, H hold, R retreat to the north exit, F split, G join, Esc cancel, F5 fullscreen.
 - Camera: WASD or arrow keys to move, Shift for speed, wheel to zoom, middle-drag to pan, Home for the whole map.
+- Hold Alt: in the near view, show the status bars (men, morale) of every unit.
 - You can give orders while paused. The opening screen explains cavalry essentials; read it before you begin.
 
 SETTINGS

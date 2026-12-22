@@ -39,6 +39,7 @@
 | V11 | Done | #40 | Keyboard camera and opening view: W A S D and arrow keys pan at 800 logical px per real second (Shift x2, diagonals normalised), the same screen distance at every zoom, independent of game speed and pause; held keys come from window events (scripts drive them with down/up) and clear on focus loss; panning stops under the settings card, intro, and result overlay; select-all moves to Ctrl+A; the battle opens (and reopens after restart) on a near view from the scenario's optional `opening_view` (byeokjegwan 2.2x at (440, 475)), else a fit of the player's units not below 2.2x; `--start-view overview|opening` | Implemented directly by Claude (Codex not available in this session). `opening_view` lives in `GameData`, not the core `ScenarioDef`, so `src/core` is untouched; baseline and tick-by-tick comparison unchanged. Focus [440, 475] kept as specified: all six Ming units and the guard's dragon banner are inside the frame and the Japanese vanguard's front ranks sit on the bottom edge. `--start-view overview` matches main pixel for pixel on the battlefield (only the Ctrl+A hint in the right panel differs). Pan speed 800 px/s is a default to tune in play. Perf p95 0.4 ms at the opening view (main 0.4 ms at 1x). New strings `ui.help.camera(_body)` and the Ctrl+A wording: zh-Hant as given, en and ko drafted, awaiting author review |
 | V12 | Done | #41 | No character counters on the map: far view (below 1.8x to 2.2x) shows a round medallion with a drawn arm symbol (banner for generals, horse head, level musket, upright spear, crossed swords), no text, with the troop and morale bars, momentum, and timer arc; near view shows soldiers and banners only, with a status strip above the banner for hovered, selected, or pending units (all units while Alt is held) | Author chose both options on 2026-12-21. Implemented directly by Claude. The arm comes from existing type fields (general, class, range, AI role), so no data or `src/core` change. The square glyph tiles stay in the right panel; the terrain legend still calls the medallion a piece (棋子), which still reads correctly. The 1x look now departs from the prototype on purpose, so `tools/parity/shots.mjs` comparisons will differ at the units. Script key names gain LAlt and RAlt |
 | V13 | Done | #42 | Keys work with a Chinese IME on: an unknown key event is read from its physical scancode, so W A S D and the letter hotkeys work while Microsoft Pinyin is active | Found by the author in the demo. Reproduced and verified on the real game by posting VK_PROCESSKEY key-downs with the key's scancode to the window: before, the frame did not change; after, the camera pans. Scripted runs never take this path, which is why V11's tests missed it |
+| V14 | Done | #43 | Fixes from play: the input method is detached from the game window on Windows (`src/app/Ime.cpp`, imm32), so W A S D opens no candidate list; the interface and player notes say units and medallions instead of pieces, with a new hold-Alt line (`ui.help.status`); each key press records Ctrl when it arrives, so Ctrl+A works within one slow frame; version 0.1.1 | Built and tested on Linux with the ci preset (GCC 13, warnings as errors, zero warnings): 147 cases passing including the slow baseline. Not checked with a real Microsoft Pinyin, left to the author. Perf not measured (no GPU there; no drawing or simulation change beyond one intro line). Rules core unchanged. New and changed text: zh-Hant, en, and ko drafts awaiting author review |
 
 M5 soldier atlas (2026-11-07, #35): ten procedural Blender figures now replace all 720
 placeholder figure cells in `assets/textures/soldiers/soldiers.png`. Four family scripts share geometry, rigid-part
@@ -53,7 +54,14 @@ strike frames only in melee, so that needs a presentation-code change in a later
 
 The source language check (`tools/check_source_language.py`) scans src, tests, tools, cmake, CMakeLists.txt, .github/workflows, and .gitignore. tools/parity/anchors.json holds Chinese snippets used to match the prototype and is excluded; node_modules and tools/parity/work are skipped too.
 
-## Stopped here: V12 merged, waiting for the author to play (2026-12-21)
+## Stopped here: V14, waiting for the author's check (2026-12-22)
+
+- With Microsoft Pinyin in Chinese mode, press W A S D and H, R, F, G in a battle, then again after F5: no candidate
+  list should open and the keys should work.
+- Rebuild the demo zip (now 0.1.1, so it no longer replaces the 0.1.0 zip).
+- Review the new text: `ui.help.pick`, `ui.help.status(_body)`, `ui.roster_empty`, `ui.legend.rout`, `ui.legend.frag`.
+
+## Earlier stop: V12 merged, played by the author (2026-12-21)
 
 V12 removes the square character counters. Please look at:
 

@@ -441,12 +441,12 @@ void App::handleInput() {
             issue(std::move(command));
         }
     }
-    for (sf::Keyboard::Key key : window_.pressedKeys()) {
-        if (key == sf::Keyboard::Key::Home) {
+    for (const KeyPress &press : window_.pressedKeys()) {
+        if (press.key == sf::Keyboard::Key::Home) {
             camera_.reset();
             continue;
         }
-        const std::optional<OrderKey> order = orderKeyFromKeyboard(key, window_.heldKeys().ctrl());
+        const std::optional<OrderKey> order = orderKeyFromKeyboard(press);
         if (!order) {
             continue;
         }

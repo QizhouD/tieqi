@@ -1,5 +1,6 @@
 #include "app/Window.h"
 
+#include "app/Ime.h"
 #include "app/Orders.h"
 
 #include <SFML/Graphics/Image.hpp>
@@ -84,6 +85,7 @@ void Window::create() {
         window_.create(sf::VideoMode(pixelSize_), title_, sf::Style::Default);
         window_.setMinimumSize(sf::Vector2u{fit.minW, fit.minH});
     }
+    disableIme(window_.getNativeHandle());
     pixelSize_ = window_.getSize();
     // A recreated window (F5) may never see the release of a key held across it.
     if (!scripted_) {
@@ -237,7 +239,7 @@ void Window::poll() {
                     fullscreen_ = !fullscreen_;
                     create();
                 } else if (code != sf::Keyboard::Key::Unknown) {
-                    pressed_.push_back(code);
+                    pressed_.push_back(keyPress(code, held_));
                 }
             }
         } else if (const auto *resized = event->getIf<sf::Event::Resized>()) {
@@ -288,7 +290,7 @@ void Window::poll() {
 }
 
 bool Window::wasKeyPressed(sf::Keyboard::Key key) const {
-    return std::find(pressed_.begin(), pressed_.end(), key) != pressed_.end();
+    return std::any_of(pressed_.begin(), pressed_.end(), [key](const KeyPress &press) { return press.key == key; });
 }
 
 bool Window::isKeyDown(sf::Keyboard::Key key) const { return held_.down(key) || wasKeyPressed(key); }
@@ -352,7 +354,7 @@ void Window::advanceScript() {
                 if (event.action == "down") {
                     held_.press(key);
                 }
-                pressed_.push_back(key);
+                pressed_.push_back(keyPress(key, held_));
             }
         } else if (event.action == "shot") {
             pendingShot_ = event.arg;

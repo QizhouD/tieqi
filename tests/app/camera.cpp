@@ -297,10 +297,10 @@ TEST_CASE("held keys come from events and losing focus clears them") {
 }
 
 TEST_CASE("Ctrl+A selects all; A alone only pans") {
-    CHECK_FALSE(orderKeyFromKeyboard(sf::Keyboard::Key::A, false).has_value());
-    REQUIRE(orderKeyFromKeyboard(sf::Keyboard::Key::A, true).has_value());
-    CHECK(*orderKeyFromKeyboard(sf::Keyboard::Key::A, true) == OrderKey::All);
-    CHECK(*orderKeyFromKeyboard(sf::Keyboard::Key::H, false) == OrderKey::Hold);
+    CHECK_FALSE(orderKeyFromKeyboard({sf::Keyboard::Key::A, false}).has_value());
+    REQUIRE(orderKeyFromKeyboard({sf::Keyboard::Key::A, true}).has_value());
+    CHECK(*orderKeyFromKeyboard({sf::Keyboard::Key::A, true}) == OrderKey::All);
+    CHECK(*orderKeyFromKeyboard({sf::Keyboard::Key::H, false}) == OrderKey::Hold);
 
     HeldKeys held;
     held.press(sf::Keyboard::Key::A);
@@ -394,4 +394,22 @@ TEST_CASE("keys masked by an IME are read from their scancodes") {
     up.scancode = Scan::D;
     held.apply(sf::Event(up));
     CHECK_FALSE(panKeys(held).right);
+}
+
+TEST_CASE("a key press keeps the Ctrl state it arrived with") {
+    // On a slow frame, Ctrl down, A, and Ctrl up all arrive before the frame handles any key.
+    using Key = sf::Keyboard::Key;
+    HeldKeys held;
+    held.press(Key::LControl);
+    held.press(Key::A);
+    const KeyPress withCtrl = keyPress(Key::A, held);
+    held.release(Key::A);
+    held.release(Key::LControl);
+    CHECK(orderKeyFromKeyboard(withCtrl) == OrderKey::All);
+
+    // The other way round: A alone, then Ctrl in the same frame, is not a select-all.
+    held.press(Key::A);
+    const KeyPress alone = keyPress(Key::A, held);
+    held.press(Key::LControl);
+    CHECK_FALSE(orderKeyFromKeyboard(alone).has_value());
 }

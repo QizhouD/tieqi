@@ -2,7 +2,7 @@
 
 Afterglow: Imjin 1593 (Traditional Chinese title 餘暉：壬辰 1593) is a tactics game demo set in the Imjin War, played mainly from the side of the Ming army's Liaodong cavalry. The first scenario is the Battle of Byeokjegwan, 1593: pausable real time, counters on a map, cavalry charges that break formations, morale collapse, and routed units that scatter and regroup. The stack is C++20 and SFML 3.1, with the rules core kept separate from the presentation layer. Work is split into task cards and handed to coding agents.
 
-**Status**: milestones M1 (rules core) and M3 (demo package) are done, and demo 0.1.0 builds as a local Windows zip. M2 is waiting for the author's manual playthroughs. See [docs/PROGRESS.md](docs/PROGRESS.md) for each card.
+**Status**: milestones M1 (rules core) and M3 (demo package) are done, and demo 0.1.1 builds as a local Windows zip. M2 is waiting for the author's manual playthroughs. See [docs/PROGRESS.md](docs/PROGRESS.md) for each card.
 
 ## Documents
 
