@@ -212,114 +212,11 @@ Wave fall(std::uint32_t seed, unsigned rate) {
     return wave;
 }
 
-// A voice: a rough glottal pulse through the formants of an open vowel.
-void voice(Maker &make, Wave &wave, float at, float seconds, float pitch, float rise, float gain, float open) {
-    Filter f1(make.rate());
-    Filter f2(make.rate());
-    Filter f3(make.rate());
-    const float size = make.between(0.92f, 1.1f);
-    const float shake = make.between(4.f, 8.f);
-    float phase = make.between(0.f, 1.f);
-    float wander = 0.f;
-    make.add(wave, at, seconds, [&](float t) {
-        const float u = t / seconds;
-        wander += (make.white() * 0.05f - wander) * 0.002f;
-        const float hertz =
-            pitch * (1.f + rise * std::sin(u * 2.6f)) * (1.f + 0.012f * std::sin(kTau * shake * t) + wander);
-        phase += hertz / make.rate();
-        phase -= std::floor(phase);
-        const float pulse = (phase < 0.4f ? std::sin(phase / 0.4f * std::numbers::pi_v<float>) : 0.f) - 0.25f;
-        const float source = pulse + make.white() * 0.22f;
-        f1.step(source, (480.f + 330.f * open) * size, 6.f);
-        f2.step(source, (1000.f + 260.f * open) * size, 8.f);
-        f3.step(source, 2650.f * size, 8.f);
-        const float shape = std::min(1.f, u / 0.08f) * std::pow(std::max(0.f, 1.f - u), 0.6f);
-        return (f1.band + f2.band * 0.6f + f3.band * 0.22f) * shape * gain;
-    });
-}
-
-Wave cry(std::uint32_t seed, unsigned rate, bool charge) {
-    Maker make(rate, seed);
-    Wave wave = make.silence(charge ? 1.1f : 0.75f);
-    voice(make, wave, 0.f, charge ? 1.f : make.between(0.35f, 0.65f), make.between(150.f, 235.f), charge ? 0.25f : 0.4f,
-          1.f, make.between(0.5f, 1.f));
-    press(wave, 1.6f);
-    echo(make, wave, {{0.11f, 0.2f}});
-    return wave;
-}
-
-Wave neigh(std::uint32_t seed, unsigned rate) {
-    Maker make(rate, seed);
-    Wave wave = make.silence(1.25f);
-    Filter throat(make.rate());
-    Filter nose(make.rate());
-    float phase = 0.f;
-    const float top = make.between(880.f, 1120.f);
-    make.add(wave, 0.f, 1.2f, [&](float t) {
-        const float u = t / 1.2f;
-        const float tremble = 1.f + 0.11f * std::sin(kTau * (13.f - 4.f * u) * t);
-        const float hertz = (top * std::exp(-u * 1.05f) + 160.f * std::sin(std::min(1.f, u * 6.f) * 1.57f)) * tremble;
-        phase += hertz / make.rate();
-        phase -= std::floor(phase);
-        const float source = (phase * 2.f - 1.f) * 0.7f + make.white() * 0.28f;
-        throat.step(source, 1300.f + 500.f * (1.f - u), 3.f);
-        nose.step(source, 2700.f, 4.f);
-        const float shape =
-            std::min(1.f, u / 0.05f) * std::pow(1.f - u, 0.8f) * (0.72f + 0.28f * std::sin(kTau * 13.f * t));
-        return (throat.band + nose.band * 0.5f) * shape;
-    });
-    echo(make, wave, {{0.16f, 0.18f}});
-    return wave;
-}
-
-// Many horses at the gallop: broken triplets on dry ground, with harness.
-Wave hooves(unsigned rate) {
-    Maker make(rate, 4021u);
-    constexpr float kLength = 4.4f;
-    Wave wave = make.silence(kLength);
-    for (int horse = 0; horse < 13; ++horse) {
-        const float beat = make.between(0.36f, 0.47f);
-        const float gain = make.between(0.35f, 1.f);
-        for (float at = make.between(0.f, beat); at < kLength - 0.2f; at += beat) {
-            for (const float step : {0.f, 0.24f, 0.45f}) {
-                const float base = make.between(58.f, 98.f);
-                const float loud = gain * make.between(0.6f, 1.f);
-                make.add(wave, at + step * beat + make.between(0.f, 0.012f), 0.12f, [=](float t) {
-                    return std::sin(kTau * base * t * (1.f + std::exp(-t * 60.f))) * std::exp(-t * 34.f) * loud;
-                });
-                Filter clod(make.rate());
-                make.add(wave, at + step * beat, 0.05f, [&](float t) {
-                    clod.step(make.white(), 1100.f, 0.8f);
-                    return clod.band * std::exp(-t * 70.f) * loud * 0.8f;
-                });
-            }
-        }
-    }
-    Filter earth(make.rate());
-    make.add(wave, 0.f, kLength, [&](float) {
-        earth.step(make.white(), 95.f, 0.8f);
-        return earth.low * 0.9f;
-    });
-    press(wave, 0.6f);
-    loopEnds(wave, static_cast<std::size_t>(0.4f * make.rate()));
-    return wave;
-}
-
-// Men shouting and fighting, some way off.
+// Blades some way off. The voices of the crowd are a recording.
 Wave melee(unsigned rate) {
     Maker make(rate, 4177u);
     constexpr float kLength = 7.f;
     Wave wave = make.silence(kLength);
-    for (int i = 0; i < 74; ++i) {
-        const float seconds = make.between(0.3f, 1.2f);
-        voice(make, wave, make.between(0.f, kLength - seconds), seconds, make.between(105.f, 225.f),
-              make.between(0.05f, 0.4f), make.between(0.15f, 0.6f), make.between(0.f, 1.f));
-    }
-    Filter crowd(make.rate());
-    make.add(wave, 0.f, kLength, [&](float t) {
-        crowd.step(make.white(), 520.f + 120.f * std::sin(t * 1.7f), 1.1f);
-        return crowd.band * 0.55f;
-    });
     for (int i = 0; i < 26; ++i) {
         const Wave steel = clash(5000u + static_cast<std::uint32_t>(i), rate);
         const auto at = static_cast<std::size_t>(make.between(0.f, kLength - 0.8f) * make.rate());
@@ -328,7 +225,6 @@ Wave melee(unsigned rate) {
             wave[at + k] += steel[k] * gain;
         }
     }
-    press(wave, 0.5f);
     loopEnds(wave, static_cast<std::size_t>(0.6f * make.rate()));
     return wave;
 }
@@ -370,13 +266,8 @@ std::vector<NamedSound> synthesizeBattleSounds(unsigned sampleRate) {
     }
     for (std::uint32_t n = 1; n <= 2; ++n) {
         sounds.push_back(finish(numbered("fall", n), fall(340u + n, sampleRate), 0.8f));
-        sounds.push_back(finish(numbered("neigh", n), neigh(380u + n, sampleRate), 0.6f));
     }
-    for (std::uint32_t n = 1; n <= 4; ++n) {
-        sounds.push_back(finish(numbered("cry", n), cry(420u + n, sampleRate, n > 2), 0.6f));
-    }
-    sounds.push_back(finish("hooves", hooves(sampleRate), 0.85f));
-    sounds.push_back(finish("melee", melee(sampleRate), 0.8f));
+    sounds.push_back(finish("melee", melee(sampleRate), 0.25f));
     sounds.push_back(finish("wind", wind(sampleRate), 0.5f));
     return sounds;
 }

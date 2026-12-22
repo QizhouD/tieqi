@@ -173,7 +173,7 @@ if(TQ_BUILD_TESTS)
         src/app/Synth.cpp
         tools/headless/Policy.cpp
         tools/headless/Run.cpp)
-    target_link_libraries(tq_tests PRIVATE tq_core tq_data doctest::doctest SFML::Graphics)
+    target_link_libraries(tq_tests PRIVATE tq_core tq_data doctest::doctest SFML::Graphics SFML::Audio)
     file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" TQ_SOURCE_DIR_FWD)
     target_compile_definitions(tq_tests PRIVATE "TQ_SOURCE_DIR=\"${TQ_SOURCE_DIR_FWD}\""
                                                 "TQ_PROJECT_VERSION=\"${PROJECT_VERSION}\"")

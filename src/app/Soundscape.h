@@ -4,7 +4,9 @@
 #include "app/SoldierLayer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -36,6 +38,8 @@ inline float panOf(const Listener &ear, Vec2 at) {
 // hooves, fighting, and wind that swell with what is near. Real time only; never feeds back into the battle.
 class Soundscape {
   public:
+    static constexpr std::size_t kKinds = 7;
+
     void reset();
     // Once per simulation tick, after SoldierLayer::tick.
     void onTick(const Listener &ear, const SoldierLayer &soldiers, const std::vector<SoldierPose> &poses);
@@ -49,10 +53,13 @@ class Soundscape {
         float volume = 0.f;
         float pan = 0.f;
         float wait = 0.f;
+        std::size_t voice = 0;
     };
     float next();
 
     std::vector<Pending> pending_;
+    std::array<float, kKinds> rest_{};
+    std::array<int, kKinds> last_{};
     float hooves_ = 0.f;
     float melee_ = 0.f;
     float hoovesNow_ = 0.f;

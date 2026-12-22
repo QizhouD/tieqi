@@ -1555,12 +1555,14 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 
 Follows the framework AudioManager's approach of "files first, synthesize when missing". The four sounds are synthesized as in the prototype: thud is 0.45 s of 220 Hz low-passed noise with a 70 Hz downward sweep; crack is 0.16 s of 1800 Hz high-passed noise; drum is three drum hits at 82, 82, and 64 Hz, 0.38 s apart; rout is 0.6 s of 700 Hz band-passed noise. Files with the same names in `assets/audio/` replace the synthesized sounds automatically.
 
-Battle sounds (V15): `src/app/BattleSounds.*` synthesizes musket, handgun, clash, hit, fall, neigh, and cry (several
-variants each) and the loops hooves, melee, and wind; a file of the same name replaces each. `src/app/Soundscape.*`
-places them: a sound is panned by its place across the view and falls off with its distance from the view and with
-zooming out, at most 40 voices play, and each kind has a shortest gap between two starts, so a volley is a ripple of
-shots rather than one bang. The loops follow the number of galloping horses and fighting men within earshot. While the
-battle is paused the loops fade out.
+Battle sounds (V15): `src/app/BattleSounds.*` synthesizes musket, handgun, clash, hit, and fall (several variants each) and the
+loops melee (distant blades) and wind; a file of the same name replaces each. Horses and voices are CC0 recordings, because
+synthesized ones sounded wrong in play: neigh, cry, and the loops hooves and crowd, in `assets/audio/` (sources and licences in
+its README, cut by `tools/audio/cut.py`). A missing recording warns and stays silent. `src/app/Soundscape.*` places the
+sounds: each is panned by its place across the view and falls off with its distance from the view and with zooming out;
+at most 40 voices play; only the loudest few of a kind start in one tick; no variant plays twice in a row; and neighs and
+cries keep a gap between two starts. The loops follow the number of galloping horses and fighting men within earshot.
+While the battle is paused the loops fade out, wind excepted.
 
 ### Localization and fonts
 

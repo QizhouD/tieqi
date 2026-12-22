@@ -1,15 +1,19 @@
 #include "app/BattleSounds.h"
 #include "app/FigureSheet.h"
 
+#include <SFML/Audio/InputSoundFile.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <numbers>
 #include <set>
+#include <string>
+#include <vector>
 
 using namespace tq;
 
@@ -100,8 +104,26 @@ TEST_CASE("battle sounds are audible, unclipped, and the same every time") {
         CHECK_MESSAGE(peak > 6000, first[i].name);
         CHECK_MESSAGE(peak < 32767, first[i].name);
     }
-    for (const char *name :
-         {"musket_3", "handgun_2", "clash_4", "hit_3", "fall_2", "neigh_2", "cry_4", "hooves", "melee", "wind"}) {
+    for (const char *name : {"musket_3", "handgun_2", "clash_4", "hit_3", "fall_2", "melee", "wind"}) {
         CHECK(names.count(name) == 1);
+    }
+}
+
+TEST_CASE("the horse and voice recordings are there, mono, audible, and unclipped") {
+    const std::filesystem::path folder = std::filesystem::path(TQ_SOURCE_DIR) / "assets" / "audio";
+    for (const char *name : kRecordedSounds) {
+        INFO(name);
+        sf::InputSoundFile file;
+        REQUIRE(file.openFromFile(folder / (std::string(name) + ".ogg")));
+        // Only a mono sound can be placed left or right.
+        CHECK(file.getChannelCount() == 1);
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>(file.getSampleCount()));
+        REQUIRE(file.read(pcm.data(), pcm.size()) == pcm.size());
+        int peak = 0;
+        for (const std::int16_t sample : pcm) {
+            peak = std::max(peak, std::abs(static_cast<int>(sample)));
+        }
+        CHECK(peak > 6000);
+        CHECK(peak < 32767);
     }
 }

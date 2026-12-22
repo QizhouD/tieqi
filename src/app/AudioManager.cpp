@@ -6,6 +6,7 @@
 #include <SFML/System/Time.hpp>
 
 #include <algorithm>
+#include <iostream>
 #include <vector>
 
 namespace tq {
@@ -35,6 +36,11 @@ void AudioManager::loadDefaults(const std::filesystem::path &audioDir) {
     for (const NamedSound &sound : synthesizeBattleSounds(kSampleRate)) {
         if (!tryFile(sound.name, audioDir)) {
             add(sound.name, sound.pcm);
+        }
+    }
+    for (const char *name : kRecordedSounds) {
+        if (!tryFile(name, audioDir)) {
+            std::cerr << "sound missing: " << name << '\n';
         }
     }
 }
