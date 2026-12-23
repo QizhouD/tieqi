@@ -310,3 +310,21 @@ TEST_CASE("roster shows the selected company") {
     CHECK(many.mode == RosterCard::Mode::Many);
     CHECK(many.rows.size() == 2);
 }
+
+TEST_CASE("an inspected enemy shows what it is doing") {
+    const GameData data = loadByeok();
+    Battle battle(data.defs, data.scenario, 1);
+    for (int i = 0; i < 300; ++i) {
+        battle.step();
+    }
+    const UnitId id = battle.sceneUnit("van_teppo_left").value();
+    REQUIRE(battle.unit(id).stance == AiStance::Hold);
+    OrderState orders;
+    orders.inspected = id;
+    const RosterCard card = rosterCard(data.zhHant, battle, orders);
+    REQUIRE_FALSE(card.tags.empty());
+    CHECK(card.tags.front().text == data.zhHant.text("stance.hold"));
+    for (const auto &tag : card.tags) {
+        CHECK(tag.text != data.zhHant.text("tag.hold"));
+    }
+}

@@ -233,4 +233,91 @@ inline constexpr float kAiScorePikeGun = 1.7f;
 inline constexpr float kAiPikeGunMeters = 150.f;
 inline constexpr float kAiSwitchKeep = 0.7f;
 
+// Terrain doctrine: choosing ground.
+inline constexpr float kAiPostStep = 10.f;
+inline constexpr float kAiPostRadius = 70.f;
+inline constexpr float kAiPostTravel = 0.004f;
+inline constexpr float kAiPostReach = 24.f;
+inline constexpr float kAiPostFlankAngle = 1.05f;
+inline constexpr float kAiPostFront = 0.6f;
+inline constexpr float kAiPostFlank = 0.2f;
+inline constexpr float kAiPostField = 0.5f;
+inline constexpr float kAiPostFieldStep = 20.f;
+inline constexpr int kAiPostFieldSamples = 5;
+inline constexpr float kAiPostWetGun = 0.2f;
+inline constexpr float kAiPostGapSide = 68.f;
+inline constexpr float kAiPostGapDepth = 36.f;
+inline constexpr float kAiAnyReach = 1.0e6f;
+inline constexpr float kAiPathClear = 50.f;
+inline constexpr float kAiPostSlop = 12.f;
+// Formations (C9): the wedge breaks into a steady front harder but shoots less and takes longer to re-form; the ring
+// has no flank or rear but hits less hard and is an easy mark for guns. Sizes are factors of the line's frontage and
+// depth.
+inline constexpr float kFormWedgeSec = 12.f;
+inline constexpr float kFormColumnSec = 8.f;
+inline constexpr float kFormRingSec = 16.f;
+inline constexpr float kWedgeFront = 0.75f;
+inline constexpr float kWedgeDepth = 1.6f;
+inline constexpr float kColumnFront = 0.4f;
+inline constexpr float kColumnDepth = 2.2f;
+inline constexpr float kRingFront = 0.7f;
+inline constexpr float kChargeWedge = 1.1f;
+inline constexpr float kWedgeGuns = 0.5f;
+inline constexpr float kWedgeRecover = 1.25f;
+inline constexpr float kRingMelee = 0.8f;
+inline constexpr float kRingShot = 1.35f;
+// Riding round a target and shooting (C9).
+inline constexpr float kCircleMeters = 62.f;
+inline constexpr float kCircleStep = 0.5f;
+inline constexpr float kCircleSpeed = 0.6f;
+inline constexpr float kCircleAccel = 0.3f;
+inline constexpr float kCircleWheel = 1.2f;
+inline constexpr float kCircleShotMeters = 78.f;
+inline constexpr float kCircleReloadSec = 32.f;
+inline constexpr float kCircleShotMen = 0.012f;
+inline constexpr float kCircleShotMorale = 6.f;
+inline constexpr float kCircleClear = 52.f;
+inline constexpr float kCircleHunted = 85.f;
+inline constexpr float kSwingMeters = 115.f;
+inline constexpr float kSwingSlop = 12.f;
+// The riders' behaviour tree (C9).
+inline constexpr float kRiderPlanMeters = 260.f;
+inline constexpr float kRiderWedgeMeters = 110.f;
+inline constexpr float kRiderLapMin = 3.1416f;
+inline constexpr float kRiderGunMeters = 140.f;
+inline constexpr float kRiderBlindArc = 0.9f;
+// The spears' ring (C9): threats this near, coming from this far apart or this far off the front.
+inline constexpr float kAiRingMeters = 150.f;
+inline constexpr float kAiRingArc = 1.2f;
+inline constexpr float kAiRingKeep = 190.f;
+inline constexpr float kAiRingMen = 250.f;
+// Terrain doctrine: receiving charges, limited counterattacks, falling back.
+inline constexpr float kAiBraceMeters = 300.f;
+inline constexpr float kAiBraceArc = 0.5f;
+inline constexpr float kAiThreatMeters = 170.f;
+inline constexpr float kAiLeashPike = 90.f;
+inline constexpr float kAiLeashShock = 150.f;
+inline constexpr float kAiLeashPress = 220.f;
+inline constexpr float kAiLeashKeep = 1.25f;
+inline constexpr float kAiCloseMeters = 85.f;
+inline constexpr float kAiLungeMeters = 70.f;
+inline constexpr float kAiFallSafe = 200.f;
+inline constexpr float kAiFallSlack = 5.f;
+inline constexpr float kAiFallMeters = 90.f;
+inline constexpr float kAiSallySupport = 150.f;
+inline constexpr float kAiSallyGuard = 90.f;
+inline constexpr int kAiSallyUnits = 3;
+// Terrain doctrine: advancing by bounds.
+inline constexpr float kAiBoundMeters = 90.f;
+inline constexpr float kAiBoundRadius = 50.f;
+inline constexpr float kAiBoundSlop = 15.f;
+inline constexpr float kAiBoundLead = 60.f;
+inline constexpr float kAiMarchMeters = 300.f;
+inline constexpr float kAiGroupMeters = 300.f;
+inline constexpr float kAiStandPike = 95.f;
+inline constexpr float kAiStandGun = 115.f;
+inline constexpr float kAiStandShock = 135.f;
+inline constexpr float kAiLeaderBehind = 50.f;
+inline constexpr float kAiLeaderSlop = 25.f;
+
 } // namespace tq

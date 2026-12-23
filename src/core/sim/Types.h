@@ -17,6 +17,14 @@ enum class GoneReason : std::uint8_t { None, Dispersed, Fled, Withdrawn, General
 enum class Terrain : std::uint8_t { Open, Road, Hill, Paddy };
 enum class ContactSide : std::uint8_t { Front, Flank, Rear };
 
+// How horse carries out an attack. Auto leaves it to the riders' behaviour tree (Riders.cpp).
+enum class Tactic : std::uint8_t { Auto, Line, Wedge, Circle };
+// Line is every company's usual order. Horse takes the wedge to charge and the column to ride round; spears take the
+// ring.
+enum class Formation : std::uint8_t { Line, Wedge, Column, Ring };
+// What a rider company with an attack order is doing beyond riding straight at the target.
+enum class RiderAct : std::uint8_t { None, Circle, Swing, Charge };
+
 struct Order {
     enum class Type : std::uint8_t { Hold, Move, Attack } type = Type::Hold;
     Vec2 point{};

@@ -17,6 +17,7 @@ struct AiIntent {
     AiRole role = AiRole::None;
     Order order;
     bool aggressive = false;
+    AiStance stance = AiStance::None;
     // scoreTarget of the current Attack target, when it is still alive.
     std::optional<float> score;
     // The best-scoring living Ming unit and its score; empty when no Ming unit is alive.
@@ -31,6 +32,7 @@ std::vector<AiIntent> aiIntents(const Battle &battle, const GameDefs &defs);
 std::string unitLabel(const Battle &battle, UnitId id);
 const char *roleName(AiRole role);
 const char *stateName(UnitState state);
+const char *stanceName(AiStance stance);
 const char *orderName(Order::Type type);
 const char *sideName(Side side);
 

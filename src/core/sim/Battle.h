@@ -46,6 +46,8 @@ struct BattleResult {
     float rate = 0.f;
 };
 
+class Mind;
+
 class Battle {
   public:
     Battle(const GameDefs &defs, const ScenarioDef &scenario, std::uint64_t seed, BattleOptions opts = {});
@@ -72,13 +74,29 @@ class Battle {
     float enlisted(Side side) const;
     // Whether the Japanese vanguard has been released. Read-only, for the dev tools.
     bool vanguardAggressive() const { return vanAggro_; }
+    // How a company would attack a target from where it is, its standing order taken into account.
+    Tactic planAttack(UnitId attacker, UnitId target) const;
     std::uint64_t stateHash() const;
 
   private:
     friend class testing::BattleAccess;
+    friend class Mind;
     void apply(const Command &cmd);
     void devSpawn(const Command &cmd);
     void aiThink();
+    void ridersThink();
+    void riderThink(Unit &unit);
+    void dressRanks(Unit &unit);
+    void rideRound(Unit &unit, Unit &target);
+    void holdLeader(Unit &unit, std::span<const UnitId> japanese);
+    void holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
+    bool mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const;
+    std::optional<Vec2> choosePost(const Unit &unit, Vec2 anchor, float radius, float standoff, float reach,
+                                   std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    bool pathClear(const Unit &unit, Vec2 point, std::span<const UnitId> japanese) const;
+    float marchHeading(const Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) const;
+    bool outnumbers(const Unit &unit, const Unit &target, std::span<const UnitId> ming,
+                    std::span<const UnitId> japanese) const;
     void advancePhase();
     void spawnGroup(const std::string &groupId);
     void checkVictory();
@@ -128,6 +146,7 @@ class Battle {
     std::vector<UnitId> vanguardIds_;
     bool vanAggro_ = false;
     bool warned_ = false;
+    bool grandAssault_ = false;
     std::uint32_t mainAt_ = 0;
     std::uint32_t phase2At_ = 0;
     std::uint32_t phase3At_ = 0;

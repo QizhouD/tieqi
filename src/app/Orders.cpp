@@ -79,8 +79,8 @@ void issueAttack(OrderState &state, const Battle &battle, UnitId target, std::ve
     issued.push_back(std::move(command));
 }
 
-void updateHover(OrderState &state, const Battle &battle, float worldX, float worldY, float pixelsPerMeter,
-                 float alpha, float chitScale) {
+void updateHover(OrderState &state, const Battle &battle, float worldX, float worldY, float pixelsPerMeter, float alpha,
+                 float chitScale) {
     const UnitId hit = pickAt(state, battle, {worldX, worldY}, pixelsPerMeter, alpha, chitScale);
     if (aliveUnit(battle, hit) && battle.unit(hit).side == Side::Jp) {
         state.hover = hit;
@@ -203,6 +203,19 @@ void dropGone(OrderState &state, const Battle &battle) {
 }
 
 } // namespace
+
+std::optional<Tactic> ridersTactic(const OrderState &state, const Battle &battle) {
+    for (UnitId id : state.selected) {
+        if (!aliveUnit(battle, id)) {
+            continue;
+        }
+        const Unit &unit = battle.unit(id);
+        if (unit.side == Side::Ming && isFighting(unit.state) && battle.typeOf(unit).cls == UnitClass::Cavalry) {
+            return unit.tactic;
+        }
+    }
+    return std::nullopt;
+}
 
 UnitId pickUnit(const Battle &battle, float worldX, float worldY, float pixelsPerMeter, float alpha, float chitScale) {
     const float scale = std::max(pixelsPerMeter, 1e-3f);
@@ -353,6 +366,17 @@ OrderEffect applyKey(OrderState &state, const Battle &battle, OrderKey key, cons
     if (!orderable(state, battle)) {
         return effect;
     }
+    if (key == OrderKey::Tactic) {
+        if (const std::optional<Tactic> now = ridersTactic(state, battle)) {
+            Command command = makeCommand(state, battle, Command::Type::Tactic);
+            command.tactic = *now == Tactic::Auto     ? Tactic::Wedge
+                             : *now == Tactic::Wedge  ? Tactic::Circle
+                             : *now == Tactic::Circle ? Tactic::Line
+                                                      : Tactic::Auto;
+            effect.commands.push_back(std::move(command));
+        }
+        return effect;
+    }
     Command::Type type = Command::Type::Hold;
     if (key == OrderKey::Retreat) {
         type = Command::Type::Retreat;
@@ -435,8 +459,8 @@ std::vector<PointerSample> samplesForScript(const ScriptEvent &event) {
         if (!(args >> x >> y >> notches)) {
             return {};
         }
-        PointerSample sample = sampleAt(PointerSample::Type::Wheel, PointerSample::Device::Mouse, kPointerLeft, false,
-                                        x, y);
+        PointerSample sample =
+            sampleAt(PointerSample::Type::Wheel, PointerSample::Device::Mouse, kPointerLeft, false, x, y);
         sample.wheel = notches;
         return {sampleAt(PointerSample::Type::Move, PointerSample::Device::Mouse, kPointerLeft, false, x, y), sample};
     }
@@ -452,14 +476,14 @@ std::vector<PointerSample> samplesForScript(const ScriptEvent &event) {
             // Pans move in steps so the camera sees the drag pass its threshold.
             const int button = event.action == "mdrag" ? kPointerMiddle : kPointerRight;
             std::vector<PointerSample> samples;
-            samples.push_back(sampleAt(PointerSample::Type::Move, PointerSample::Device::Mouse, kPointerLeft, false,
-                                       x0, y0));
+            samples.push_back(
+                sampleAt(PointerSample::Type::Move, PointerSample::Device::Mouse, kPointerLeft, false, x0, y0));
             samples.push_back(sampleAt(PointerSample::Type::Down, PointerSample::Device::Mouse, button, false, x0, y0));
             constexpr int kSteps = 8;
             for (int step = 1; step <= kSteps; ++step) {
                 const float t = static_cast<float>(step) / static_cast<float>(kSteps);
-                samples.push_back(sampleAt(PointerSample::Type::Move, PointerSample::Device::Mouse, kPointerLeft,
-                                           false, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
+                samples.push_back(sampleAt(PointerSample::Type::Move, PointerSample::Device::Mouse, kPointerLeft, false,
+                                           x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
             }
             samples.push_back(sampleAt(PointerSample::Type::Up, PointerSample::Device::Mouse, button, false, x1, y1));
             return samples;
@@ -509,6 +533,9 @@ std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std:
     if (name == "g") {
         return OrderKey::Join;
     }
+    if (name == "t") {
+        return OrderKey::Tactic;
+    }
     if (name == "a") {
         return ctrl ? std::optional<OrderKey>(OrderKey::All) : std::nullopt;
     }
@@ -542,6 +569,9 @@ std::string commandText(const Command &command) {
     case Command::Type::Rout:
         name = "Rout";
         break;
+    case Command::Type::Tactic:
+        name = "Tactic";
+        break;
     }
     std::ostringstream out;
     out << name;
@@ -554,6 +584,8 @@ std::string commandText(const Command &command) {
         out << ' ' << command.point.x << ' ' << command.point.y;
     } else if (command.type == Command::Type::Attack) {
         out << ' ' << command.target;
+    } else if (command.type == Command::Type::Tactic) {
+        out << ' ' << static_cast<int>(command.tactic);
     }
     return out.str();
 }

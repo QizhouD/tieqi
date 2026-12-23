@@ -299,7 +299,7 @@ void DevTools::aiTab(const DevView &view) {
     const std::vector<AiIntent> intents = aiIntents(battle, *view.defs);
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV |
                                   ImGuiTableFlags_SizingFixedFit;
-    if (!ImGui::BeginTable("intents", 6, flags)) {
+    if (!ImGui::BeginTable("intents", 7, flags)) {
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
@@ -309,6 +309,7 @@ void DevTools::aiTab(const DevView &view) {
     ImGui::TableSetupColumn("score");
     ImGui::TableSetupColumn("best (score)");
     ImGui::TableSetupColumn("aggr");
+    ImGui::TableSetupColumn("stance");
     ImGui::TableHeadersRow();
     for (const AiIntent &intent : intents) {
         ImGui::TableNextRow();
@@ -335,6 +336,8 @@ void DevTools::aiTab(const DevView &view) {
         }
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(intent.aggressive ? "yes" : "no");
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(stanceName(intent.stance));
     }
     ImGui::EndTable();
 }

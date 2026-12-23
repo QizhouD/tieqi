@@ -1,6 +1,7 @@
 #include "app/Report.h"
 
 #include "core/math/Geometry.h"
+#include "core/rules/Combat.h"
 #include "core/rules/Constants.h"
 
 #include <algorithm>
@@ -153,6 +154,54 @@ const char *stateKey(UnitState state) {
     return "state.steady";
 }
 
+// Null when the unit follows no terrain doctrine.
+const char *tacticKey(Tactic tactic) {
+    switch (tactic) {
+    case Tactic::Auto:
+        return "tactic.auto";
+    case Tactic::Line:
+        return "tactic.line";
+    case Tactic::Wedge:
+        return "tactic.wedge";
+    case Tactic::Circle:
+        return "tactic.circle";
+    }
+    return "tactic.auto";
+}
+
+// What a company of horse is doing beyond its order. The spears' ring is a stance.
+const char *formationKey(const Unit &unit) {
+    if (unit.act == RiderAct::Circle) {
+        return "tag.circle";
+    }
+    if (unit.act == RiderAct::Swing) {
+        return "tag.swing";
+    }
+    return unit.formation == Formation::Wedge ? "tag.wedge" : nullptr;
+}
+
+const char *stanceKey(AiStance stance) {
+    switch (stance) {
+    case AiStance::Hold:
+        return "stance.hold";
+    case AiStance::Brace:
+        return "stance.brace";
+    case AiStance::Counter:
+        return "stance.counter";
+    case AiStance::Bound:
+        return "stance.bound";
+    case AiStance::FallBack:
+        return "stance.fall_back";
+    case AiStance::Assault:
+        return "stance.assault";
+    case AiStance::Ring:
+        return "stance.ring";
+    case AiStance::None:
+        return nullptr;
+    }
+    return nullptr;
+}
+
 const char *modKey(ModKind kind) {
     switch (kind) {
     case ModKind::Impact:
@@ -183,6 +232,8 @@ const char *modKey(ModKind kind) {
         return "mod.pike";
     case ModKind::PikeWall:
         return "mod.pike_wall";
+    case ModKind::Wedge:
+        return "mod.wedge";
     case ModKind::Momentum:
         return "mod.momentum";
     case ModKind::OwnWavering:
@@ -237,6 +288,12 @@ std::string noteText(const StringTable &strings, const Battle &battle, const Uni
     }
     if (note == NoteKind::OwnWavering) {
         return strings.text("note.wavering");
+    }
+    if (note == NoteKind::Wedge) {
+        return strings.text("note.wedge");
+    }
+    if (note == NoteKind::Circle) {
+        return strings.text("note.circle");
     }
     const Unit *threat = volleyThreat(battle, attacker, target);
     const std::string name = threat != nullptr ? withSuffix(strings, *threat) : std::string{};
@@ -494,6 +551,8 @@ PreviewCard previewCard(const StringTable &strings, const Battle &battle, const 
     const char *verdictKey = "verdict.unfavored_melee";
     if (preview.verdict == Verdict::PikeWall) {
         verdictKey = "verdict.pike";
+    } else if (preview.verdict == Verdict::Circle) {
+        verdictKey = "verdict.circle";
     } else if (preview.verdict == Verdict::Pursuit) {
         verdictKey = "verdict.pursuit";
     } else if (preview.verdict == Verdict::Breaks) {
@@ -537,6 +596,9 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
             break;
         }
     }
+    if (const std::optional<Tactic> tactic = inspecting ? std::nullopt : ridersTactic(orders, battle)) {
+        card.tactic = strings.text(tacticKey(*tactic));
+    }
     card.canJoin = !inspecting && !joinGroups(battle, orders.selected).empty();
     if (selected.size() > 1) {
         card.mode = RosterCard::Mode::Many;
@@ -575,6 +637,12 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
     card.menText = groupNumber(std::lround(unit.men)) + " / " + groupNumber(std::lround(unit.maxMen));
     card.moraleFraction = std::clamp(unit.morale / 100.f, 0.f, 1.f);
     card.moraleText = groupNumber(std::lround(unit.morale));
+    if (const char *stance = stanceKey(unit.stance); stance != nullptr && fightingState(unit.state)) {
+        addTag(card.tags, strings.text(stance), TagInk::Plain);
+    }
+    if (const char *formation = formationKey(unit); formation != nullptr && fightingState(unit.state)) {
+        addTag(card.tags, strings.text(formation), TagInk::Plain);
+    }
     if (unit.charging) {
         addTag(card.tags, strings.text("tag.charging"), TagInk::Hot);
     }
@@ -589,7 +657,7 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
             if (other == nullptr || !aliveState(other->state)) {
                 continue;
             }
-            const ContactSide side = sideOf(unit.pos, unit.facing, unit.depth, unit.frontage, other->pos);
+            const ContactSide side = facedSide(unit, other->pos);
             if (side != ContactSide::Front) {
                 flanked = true;
             }
@@ -640,6 +708,8 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
             } else {
                 addTag(card.tags, strings.text("tag.hold"), TagInk::Plain);
             }
+        } else if (unit.stance != AiStance::None) {
+            // The stance tag already says whether it holds or moves.
         } else if (unit.order.type == Order::Type::Move) {
             addTag(card.tags, strings.text("tag.moving"), TagInk::Plain);
         } else {

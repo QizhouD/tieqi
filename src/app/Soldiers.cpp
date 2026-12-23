@@ -4,8 +4,12 @@
 #include "core/rules/Constants.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <map>
 #include <numbers>
+#include <numeric>
+#include <utility>
 
 namespace tq {
 namespace {
@@ -128,6 +132,70 @@ Vec2 soldierSlot(const SoldierGrid &grid, int index) {
             -frontage * 0.5f + grid.fileSpacing * (static_cast<float>(file) + 0.5f)};
 }
 
+namespace {
+
+// Places on the unit circle for each cell of a grid: the rim of the grid goes to the outer circle, and round each
+// circle the men keep their order, so nobody has to cross the company to reach his place.
+std::vector<Vec2> ringPlaces(int files, int ranks) {
+    const int count = files * ranks;
+    std::vector<int> cells(static_cast<std::size_t>(count));
+    std::iota(cells.begin(), cells.end(), 0);
+    const auto away = [&](int cell) {
+        const int rank = cell / files;
+        const int file = cell % files;
+        return std::min({rank, ranks - 1 - rank, file, files - 1 - file});
+    };
+    const auto angle = [&](int cell) {
+        const float x = static_cast<float>(ranks - 1) * 0.5f - static_cast<float>(cell / files);
+        const float y = static_cast<float>(cell % files) - static_cast<float>(files - 1) * 0.5f;
+        return std::atan2(y / static_cast<float>(files), x / static_cast<float>(ranks));
+    };
+    std::stable_sort(cells.begin(), cells.end(), [&](int a, int b) { return away(a) < away(b); });
+    constexpr std::array<float, 3> kRadius{0.95f, 0.7f, 0.42f};
+    constexpr float kRadiusSum = 0.95f + 0.7f + 0.42f;
+    std::vector<Vec2> places(static_cast<std::size_t>(count));
+    int next = 0;
+    for (std::size_t circle = 0; circle < kRadius.size(); ++circle) {
+        const int left = count - next;
+        const int here =
+            circle + 1 == kRadius.size()
+                ? left
+                : std::min(left, static_cast<int>(std::ceil(static_cast<float>(count) * kRadius[circle] / kRadiusSum)));
+        const auto begin = cells.begin() + next;
+        std::stable_sort(begin, begin + here, [&](int a, int b) { return angle(a) < angle(b); });
+        for (int i = 0; i < here; ++i) {
+            const float turn = 2.f * kPi * (static_cast<float>(i) + 0.5f) / static_cast<float>(here) - kPi;
+            places[static_cast<std::size_t>(*(begin + i))] = Vec2{std::cos(turn), std::sin(turn)} * kRadius[circle];
+        }
+        next += here;
+    }
+    return places;
+}
+
+} // namespace
+
+Vec2 formationSlot(const SoldierGrid &grid, int index, Formation formation) {
+    const Vec2 slot = soldierSlot(grid, index);
+    const float depth = grid.rankSpacing * static_cast<float>(grid.ranks);
+    const float frontage = grid.fileSpacing * static_cast<float>(grid.files);
+    if (formation == Formation::Wedge) {
+        // Ranks close to 45% of the depth; the outermost files hang back the rest.
+        constexpr float kPacked = 0.45f;
+        const float packed = depth * 0.5f - (depth * 0.5f - slot.x) * kPacked;
+        return {packed - depth * (1.f - kPacked) * std::abs(slot.y) / std::max(frontage * 0.5f, 1.f), slot.y};
+    }
+    if (formation == Formation::Ring) {
+        thread_local std::map<std::pair<int, int>, std::vector<Vec2>> known;
+        std::vector<Vec2> &places = known[{grid.files, grid.ranks}];
+        if (places.empty()) {
+            places = ringPlaces(grid.files, grid.ranks);
+        }
+        const std::size_t place = static_cast<std::size_t>(std::max(index, 0)) % places.size();
+        return places[place] * (std::min(depth, frontage) * 0.5f);
+    }
+    return slot;
+}
+
 BannerKind bannerKind(const Battle &battle, const Unit &unit) {
     if (!isFighting(unit.state)) {
         return BannerKind::None;
@@ -199,9 +267,9 @@ void layoutSoldiers(const Unit &unit, const UnitType &type, float alpha, float a
             if (cavalry && soldierNoise(id, i, 6) < 0.5f) {
                 const float puff = fract(animTime * 1.5f + phase);
                 soldier.dust = (1.f - puff) * 0.55f;
-                soldier.dustPos = rotated(pose.pos, pose.facing,
-                                          {local.x - grid.rankSpacing * 0.6f - puff * 5.f,
-                                           local.y + (soldierNoise(id, i, 7) - 0.5f) * 2.f});
+                soldier.dustPos = rotated(
+                    pose.pos, pose.facing,
+                    {local.x - grid.rankSpacing * 0.6f - puff * 5.f, local.y + (soldierNoise(id, i, 7) - 0.5f) * 2.f});
             }
             break;
         }

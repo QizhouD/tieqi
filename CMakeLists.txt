@@ -19,6 +19,9 @@ add_library(tq_core STATIC
     src/core/sim/Rng.cpp
     src/core/sim/Battle.cpp
     src/core/ai/Ai.cpp
+    src/core/ai/Ground.cpp
+    src/core/ai/Mind.cpp
+    src/core/ai/Riders.cpp
     src/core/rules/Combat.cpp
     src/core/rules/Preview.cpp)
 target_include_directories(tq_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -140,6 +143,8 @@ if(TQ_BUILD_TESTS)
         tests/core/formation.cpp
         tests/core/flow.cpp
         tests/core/ai.cpp
+        tests/core/ground.cpp
+        tests/core/tactics.cpp
         tests/replay/replay.cpp
         tests/parity/duel.cpp
         tests/parity/baseline.cpp

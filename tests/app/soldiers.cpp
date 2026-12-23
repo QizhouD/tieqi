@@ -283,3 +283,39 @@ TEST_CASE("the art tools use the same atlas layout as the game") {
     CHECK(std::count(list.begin(), list.end(), ',') + 1 == kAtlasFrames);
     CHECK(list.find("\"fallen\"") != std::string::npos);
 }
+
+TEST_CASE("each man has his own place in a wedge and in a ring") {
+    const GameData data = loadByeok();
+    const Battle battle = makeBattle(data);
+    const Unit &unit = named(battle, "liaodong_center");
+    const SoldierGrid grid = soldierGrid(battle.typeOf(unit), unit);
+    const int count = grid.files * grid.ranks;
+    const auto closest = [&](Formation formation) {
+        float least = 1000.f;
+        for (int i = 0; i < count; ++i) {
+            for (int j = 0; j < i; ++j) {
+                const Vec2 d = formationSlot(grid, i, formation) - formationSlot(grid, j, formation);
+                least = std::min(least, std::hypot(d.x, d.y));
+            }
+        }
+        return least;
+    };
+    CHECK(closest(Formation::Wedge) > 0.5f);
+    CHECK(closest(Formation::Ring) > 0.5f);
+
+    // The middle files lead and the outermost hang back.
+    const Vec2 middle = formationSlot(grid, grid.files / 2, Formation::Wedge);
+    CHECK(middle.x > formationSlot(grid, 0, Formation::Wedge).x + 5.f);
+    CHECK(middle.x > formationSlot(grid, grid.files - 1, Formation::Wedge).x + 5.f);
+
+    // A ring leaves its middle open and has men on every side.
+    int sides[4] = {};
+    for (int i = 0; i < count; ++i) {
+        const Vec2 place = formationSlot(grid, i, Formation::Ring);
+        CHECK(std::hypot(place.x, place.y) > 1.f);
+        sides[(place.x > 0.f ? 1 : 0) + (place.y > 0.f ? 2 : 0)] += 1;
+    }
+    for (int side : sides) {
+        CHECK(side >= count / 6);
+    }
+}

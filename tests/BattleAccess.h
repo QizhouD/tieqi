@@ -14,6 +14,8 @@ class BattleAccess {
     static BattleStats &stats(Battle &battle) { return battle.stats_; }
     static void setPhase(Battle &battle, int phase) { battle.phase_ = phase; }
     static void think(Battle &battle) { battle.aiThink(); }
+    static void launchAssault(Battle &battle) { battle.grandAssault_ = true; }
+    static void setTick(Battle &battle, std::uint32_t tick) { battle.tick_ = tick; }
     static bool vanAggro(const Battle &battle) { return battle.vanAggro_; }
 };
 

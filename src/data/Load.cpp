@@ -748,7 +748,15 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
 
     const Json *ai = findField(json, "", "ai", true, reader);
     requireObject(*ai, "/ai", reader);
-    rejectUnknown(*ai, "/ai", reader, {"vanguard_hold_sec", "vanguard_trigger_dist"});
+    rejectUnknown(*ai, "/ai", reader, {"doctrine", "vanguard_hold_sec", "vanguard_trigger_dist"});
+    if (findField(*ai, "/ai", "doctrine", false, reader) != nullptr) {
+        const std::string doctrine = fieldString(*ai, "/ai", "doctrine", reader);
+        if (doctrine == "terrain") {
+            scenario.ai.doctrine = AiDoctrine::Terrain;
+        } else if (doctrine != "pursue") {
+            reader.fail("/ai/doctrine", "unknown value " + doctrine);
+        }
+    }
     scenario.ai.vanguardHoldSec = static_cast<float>(fieldNumber(*ai, "/ai", "vanguard_hold_sec", reader));
     scenario.ai.vanguardTriggerDist = static_cast<float>(fieldNumber(*ai, "/ai", "vanguard_trigger_dist", reader));
 

@@ -5,6 +5,12 @@
 
 namespace tq {
 
+// Which side of a unit an enemy is on. A complete ring faces every way.
+ContactSide facedSide(const Unit &defender, Vec2 from);
+inline bool formed(const Unit &unit, Formation formation) { return unit.formation == formation && unit.formSec <= 0.f; }
+// Sets the formation and the box that goes with it. The company needs time before it counts as formed.
+void takeFormation(Unit &unit, const UnitType &type, Formation formation);
+
 struct ChargeDetail {
     float ratio = 0.f;
     ContactSide side = ContactSide::Front;
@@ -17,6 +23,7 @@ struct ChargeDetail {
     bool paddy = false;
     bool uphill = false;
     float pikeMul = 1.f;
+    float wedgeMul = 1.f;
     float momentum = 1.f;
     float ownWaver = 1.f;
     float strength = 1.f;
@@ -40,6 +47,9 @@ struct MeleeDetail {
     bool pursuit = false;
     float defender = 1.f;
 };
+
+// Morale cannot recover past this; it falls with losses.
+float capOf(const Unit &unit, const UnitType &type);
 
 float meleePower(const Unit &unit, const UnitType &type, Terrain terrain);
 float pairMul(const Unit &left, const UnitType &leftType, const Unit &right, const UnitType &rightType);

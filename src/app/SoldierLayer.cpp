@@ -14,6 +14,9 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kTickShow = kTickSeconds / kShowRate;
+// A column wheels no tighter than this (radians per metre), and takes up a turn over several ticks.
+constexpr float kSharpestBend = 0.045f;
+constexpr float kBendEase = 0.2f;
 // How fast a man and a horse turn, radians per battlefield second.
 constexpr float kTurnFoot = 2.6f;
 constexpr float kTurnHorse = 1.9f;
@@ -341,11 +344,16 @@ void SoldierLayer::volley(const Battle &battle, UnitId shooters, UnitId target, 
     const Unit &from = battle.unit(shooters);
     const Unit &to = battle.unit(target);
     const SoldierGrid grid = soldierGrid(battle.typeOf(from), from);
+    if (from.formation == Formation::Column) {
+        bands_[shooters].threat = to.pos - from.pos;
+        bands_[shooters].hasThreat = true;
+    }
     Band &hit = bands_[target];
     hit.threat = from.pos - to.pos;
     hit.hasThreat = true;
     hit.shotFrom = from.pos;
-    const int ranks = mounted ? 2 : kFiringRanks;
+    // Riders in column all have a clear shot at what they ride round.
+    const int ranks = from.formation == Formation::Column ? grid.ranks : mounted ? 2 : kFiringRanks;
     const bool fromLeft = soldierNoise(shooters, static_cast<int>(battle.tick()), 51) < 0.5f;
     for (Man &man : men_) {
         if (man.unit != shooters || man.dead || man.slot / std::max(1, grid.files) >= ranks) {
@@ -530,6 +538,17 @@ void SoldierLayer::renumber(const Battle &battle) {
         const int count = std::max(1, soldierGrid(battle.typeOf(unit), unit).files);
         Band &band = bands_[id];
         const bool regrid = band.files != count;
+        if (regrid && band.files > 0 && !routedState(unit.state)) {
+            // A new formation: the nearest men take the front ranks, each on his own side.
+            const auto along = [&](const Man &man) { return toLocal(man.pos, unit.pos, unit.facing); };
+            const auto begin = men_.begin() + static_cast<std::ptrdiff_t>(first);
+            const auto end = men_.begin() + static_cast<std::ptrdiff_t>(last);
+            std::stable_sort(begin, end, [&](const Man &a, const Man &b) { return along(a).x > along(b).x; });
+            for (auto rank = begin; rank < end; rank += std::min<std::ptrdiff_t>(count, end - rank)) {
+                std::stable_sort(rank, rank + std::min<std::ptrdiff_t>(count, end - rank),
+                                 [&](const Man &a, const Man &b) { return along(a).y < along(b).y; });
+            }
+        }
         band.files = count;
         files.assign(static_cast<std::size_t>(count), {});
         const auto shortest = [&] {
@@ -604,6 +623,8 @@ void SoldierLayer::look(const Battle &battle, float fraction) {
         sight.facing = pose.facing;
         sight.vel = capped((unit.pos - unit.prevPos) * (1.f / kTickSeconds), 14.f);
         sight.grid = soldierGrid(*sight.type, unit);
+        sight.formation = unit.formation;
+        sight.bend = unit.formation == Formation::Column ? bands_[unit.id].bend : 0.f;
         sight.loose = unitLooseness(battle, unit, tuning_);
         sight.routed = routedState(unit.state);
         sight.engaged = !unit.contacts.empty() && !sight.routed;
@@ -618,7 +639,7 @@ void SoldierLayer::look(const Battle &battle, float fraction) {
             const float distance = length(other.pos - unit.pos);
             const Vec2 local = toLocal(other.pos, pose.pos, pose.facing);
             const bool ahead = local.x > std::abs(local.y) * 0.4f;
-            if (sight.type->pike && ahead && distance < kBraceMeters &&
+            if (sight.type->pike && (ahead || unit.formation == Formation::Ring) && distance < kBraceMeters &&
                 battle.typeOf(other).cls == UnitClass::Cavalry) {
                 sight.brace = true;
             }
@@ -635,7 +656,7 @@ Vec2 SoldierLayer::station(const Man &man, const Sight &sight, const Band &band,
     const std::uint32_t seed = man.id;
     // Broken and routing units keep the grid turned toward the enemy, so the ranks do not swap ends as they turn.
     const float frame = sight.routed ? sight.facing + kPi : sight.facing;
-    Vec2 local = soldierSlot(sight.grid, man.slot) * (1.f + sight.loose * tuning_.looseSpread);
+    Vec2 local = formationSlot(sight.grid, man.slot, sight.formation) * (1.f + sight.loose * tuning_.looseSpread);
     const float untidy = tuning_.untidy * (0.6f + sight.loose);
     local.x += (soldierNoise(seed, 0, 1) - 0.5f) * sight.grid.rankSpacing * untidy * 2.f;
     local.y += (soldierNoise(seed, 0, 2) - 0.5f) * sight.grid.fileSpacing * untidy * 2.f;
@@ -666,6 +687,12 @@ Vec2 SoldierLayer::station(const Man &man, const Sight &sight, const Band &band,
         const Vec2 gather{-unit.depth * 0.3f + std::cos(angle) * radius, std::sin(angle) * radius};
         const float t = smooth((band.rallyAge - tuning_.gatherSec) / std::max(tuning_.reformSec, 0.1f));
         local = gather + (local - gather) * t;
+    }
+    if (std::abs(sight.bend) > 1e-4f) {
+        // A column follows its leaders round the bend instead of swinging its ends like a plank.
+        const float turn = sight.bend * local.x;
+        const float across = 1.f / sight.bend - local.y;
+        local = {std::sin(turn) * across, 1.f / sight.bend - std::cos(turn) * across};
     }
     return rotated(sight.pos, frame, local);
 }
@@ -849,6 +876,10 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
 
     Vec2 want{};
     float face = sight.routed ? sight.facing + kPi : sight.facing;
+    const bool ringed = sight.formation == Formation::Ring && !sight.routed;
+    if (ringed) {
+        face = std::atan2(post.y - sight.pos.y, post.x - sight.pos.x);
+    }
     bool faceTravel = cavalry;
 
     if (man.burst > 0.f) {
@@ -950,6 +981,10 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
     } else {
         // Keep station. Small differences are not worth a step.
         want = sight.vel;
+        if (sight.bend != 0.f) {
+            const float turn = sight.bend * dot(post - sight.pos, headingOf(sight.facing));
+            want = rotated({}, turn, sight.vel);
+        }
         if (postDistance > tuning_.stationSlack || length(sight.vel) > kMovingSpeed) {
             // Everyone notices a gap in his own time, so ranks close up man by man.
             want = want + toPost * (tuning_.stationPull * (0.45f + 0.9f * soldierNoise(man.id, 0, 23)));
@@ -970,7 +1005,9 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
         if (!man.struck && before < mark && man.clock >= mark) {
             man.struck = true;
             if (man.clip == Clip::Shoot || man.clip == Clip::ShootKneel) {
-                const Vec2 aim = headingOf(man.facing);
+                const Vec2 aim = sight.formation == Formation::Column && band.hasThreat
+                                     ? normalized(band.threat, headingOf(man.facing))
+                                     : headingOf(man.facing);
                 const float up = cavalry                        ? kRiderMuzzleUp
                                  : man.clip == Clip::ShootKneel ? kKneelMuzzleUp
                                                                 : kFootMuzzleUp;
@@ -998,7 +1035,10 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
     }
 
     // Move.
-    const float accel = (cavalry ? tuning_.accelCavalry : tuning_.accelInfantry) *
+    const bool column = sight.formation == Formation::Column && man.burst <= 0.f && foe == nullptr;
+    const float accel = (column    ? tuning_.accelColumn
+                         : cavalry ? tuning_.accelCavalry
+                                   : tuning_.accelInfantry) *
                         (0.8f + 0.4f * soldierNoise(man.id, 0, 19)) * (length(want) < length(man.vel) ? 1.8f : 1.f);
     man.vel = capped(man.vel + capped(want - man.vel, accel * dt), topSpeed);
     man.pos = man.pos + man.vel * dt;
@@ -1028,7 +1068,7 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
         rest = Clip::Load;
     } else if (sight.engaged && !cavalry) {
         rest = Clip::Guard;
-    } else if ((sight.brace && rank < kBracedRanks) || (sight.takeAim && rank < kFiringRanks)) {
+    } else if ((sight.brace && (rank < kBracedRanks || ringed)) || (sight.takeAim && rank < kFiringRanks)) {
         rest = Clip::Guard;
     }
     play(man, rest, false);
@@ -1231,6 +1271,12 @@ void SoldierLayer::tick(const Battle &battle, std::span<const Event> events) {
         Band &band = bands_[unit.id];
         const bool calm = unit.contacts.empty() && !routedState(unit.state) && band.rallyAge < 0.f;
         band.calmSec = calm ? band.calmSec + kTickSeconds : 0.f;
+        float bend = 0.f;
+        const float ridden = length(unit.pos - unit.prevPos);
+        if (unit.formation == Formation::Column && ridden > 0.5f) {
+            bend = std::clamp(angDiff(unit.facing, unit.prevFacing) / ridden, -kSharpestBend, kSharpestBend);
+        }
+        band.bend += (bend - band.bend) * kBendEase;
     }
     renumber(battle);
     const float dt = kTickSeconds / static_cast<float>(kSoldierSubsteps);
