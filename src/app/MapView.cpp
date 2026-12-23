@@ -202,6 +202,103 @@ void appendRelief(sf::RenderTarget &target, const Ellipse &hill) {
     target.draw(tris);
 }
 
+// Smooth random hills and hollows, 0 to 1, the same for every tile.
+float groundNoise(Vec2 at, float size) {
+    const auto corner = [](int x, int y) {
+        std::uint32_t n = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(y) * 668265263u;
+        n = (n ^ (n >> 13)) * 1274126177u;
+        return static_cast<float>((n ^ (n >> 16)) & 0xffffu) / 65535.f;
+    };
+    const float fx = at.x / size;
+    const float fy = at.y / size;
+    const int x = static_cast<int>(std::floor(fx));
+    const int y = static_cast<int>(std::floor(fy));
+    const auto ease = [](float t) { return t * t * (3.f - 2.f * t); };
+    const float u = ease(fx - static_cast<float>(x));
+    const float v = ease(fy - static_cast<float>(y));
+    const float low = corner(x, y) + (corner(x + 1, y) - corner(x, y)) * u;
+    const float high = corner(x, y + 1) + (corner(x + 1, y + 1) - corner(x, y + 1)) * u;
+    return low + (high - low) * v;
+}
+
+// The look of a ridge, not its rule: the foot wanders a little either side of the half width, and peaks rise along the
+// crest.
+float ridgeLook(const MapDef &map, Vec2 at) {
+    float height = 0.f;
+    for (const RidgeDef &ridge : map.ridges) {
+        const float foot = ridge.halfWidth * (0.86f + 0.34f * groundNoise(at, 46.f));
+        const float rise = 1.f - distanceToRidge(ridge, at) / foot;
+        if (rise > 0.f) {
+            const float peaks = 0.55f + 0.6f * groundNoise(at, 88.f) + 0.25f * groundNoise(at, 27.f);
+            height = std::max(height, foot * std::pow(rise, 0.8f) * peaks);
+        }
+    }
+    return height;
+}
+
+// Steep wooded heights: dark pine slopes lit from the north-west, so they read as walls beside the soft round hills.
+void drawRidges(sf::RenderTarget &target, const MapDef &map, MapRng &rng) {
+    if (map.ridges.empty()) {
+        return;
+    }
+    constexpr float kStep = 6.f;
+    const auto ink = [&](Vec2 at) {
+        const float here = ridgeLook(map, at);
+        if (here <= 0.f) {
+            return rgba(44, 62, 48, 0.f);
+        }
+        const float dx = (ridgeLook(map, at + Vec2{kStep, 0.f}) - ridgeLook(map, at - Vec2{kStep, 0.f})) / kStep;
+        const float dy = (ridgeLook(map, at + Vec2{0.f, kStep}) - ridgeLook(map, at - Vec2{0.f, kStep})) / kStep;
+        const float light = std::clamp((dx + dy) * 0.42f, -1.f, 1.f);
+        const float lit = 0.5f + 0.5f * light;
+        const auto mix = [&](float dark, float pale) { return static_cast<int>(dark + (pale - dark) * lit); };
+        return rgba(mix(30.f, 168.f), mix(44.f, 172.f), mix(38.f, 128.f), std::clamp(here / 14.f, 0.f, 0.86f));
+    };
+    for (const RidgeDef &ridge : map.ridges) {
+        for (std::size_t i = 0; i + 1 < ridge.points.size(); ++i) {
+            const Vec2 a = ridge.points[i];
+            const Vec2 b = ridge.points[i + 1];
+            const float reach = ridge.halfWidth * 1.25f;
+            const float x0 = std::floor((std::min(a.x, b.x) - reach) / kStep) * kStep;
+            const float y0 = std::floor((std::min(a.y, b.y) - reach) / kStep) * kStep;
+            sf::VertexArray slopes(sf::PrimitiveType::Triangles);
+            for (float y = y0; y < std::max(a.y, b.y) + reach; y += kStep) {
+                for (float x = x0; x < std::max(a.x, b.x) + reach; x += kStep) {
+                    const Vec2 middle{x + kStep * 0.5f, y + kStep * 0.5f};
+                    // Each square belongs to the nearest stretch alone, so joints are not painted twice.
+                    const float mine = distanceToSegment(middle, a, b);
+                    if (mine > reach || mine > distanceToRidge(ridge, middle) + 0.01f) {
+                        continue;
+                    }
+                    const Vec2 corners[4] = {{x, y}, {x + kStep, y}, {x + kStep, y + kStep}, {x, y + kStep}};
+                    sf::Color colors[4];
+                    for (std::size_t c = 0; c < 4; ++c) {
+                        colors[c] = ink(corners[c]);
+                    }
+                    for (const std::size_t c : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                        slopes.append({{corners[c].x, corners[c].y}, colors[c]});
+                    }
+                }
+            }
+            target.draw(slopes);
+            // Short brush strokes down the slopes, as on the old maps.
+            sf::VertexArray strokes(sf::PrimitiveType::Triangles);
+            const Vec2 along = b - a;
+            const float length = std::hypot(along.x, along.y);
+            for (int n = 0; n < static_cast<int>(length * ridge.halfWidth / 170.f); ++n) {
+                const Vec2 side{-along.y / length, along.x / length};
+                const float off = (rng() * 2.f - 1.f) * ridge.halfWidth * 0.8f;
+                const Vec2 from = a + along * rng() + side * off;
+                const Vec2 down = side * (off < 0.f ? -1.f : 1.f);
+                const float reachDown = 7.f + rng() * 12.f;
+                const Vec2 to = from + down * reachDown + Vec2{(rng() - 0.5f) * 6.f, 4.f};
+                appendStrip(strokes, {from, to}, 1.1f, rgba(20, 26, 22, 0.16f + rng() * 0.16f));
+            }
+            target.draw(strokes);
+        }
+    }
+}
+
 std::vector<MapTile> makeTiles(float width, float height, float pixelsPerMeter) {
     std::vector<MapTile> tiles;
     for (const Aabb &area : mapTiles(width, height, pixelsPerMeter)) {
@@ -424,6 +521,8 @@ void MapView::paintBase(sf::RenderTarget &target, const StringTable &strings, co
         }
         target.draw(ticks);
     }
+
+    drawRidges(target, map_, rng);
 
     const std::vector<Vec2> road = smoothRoad(map_.road.points);
     {

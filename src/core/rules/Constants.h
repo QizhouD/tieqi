@@ -9,6 +9,18 @@ inline constexpr float kTerrainPaddyCavalry = 0.6f;
 inline constexpr float kTerrainPaddyInfantry = 0.7f;
 inline constexpr float kTerrainHillCavalry = 0.8f;
 inline constexpr float kTerrainHillInfantry = 0.85f;
+// Steep heights: men and horses have to pick their way up on foot, in no order.
+inline constexpr float kTerrainSteepCavalry = 0.3f;
+inline constexpr float kTerrainSteepInfantry = 0.45f;
+// Finding a way round steep heights: the grid, the room a company keeps from them, how much longer a way round may be
+// before climbing is better, and how far a goal may drift before the way is looked for again.
+inline constexpr float kRouteCell = 40.f;
+inline constexpr float kRouteClear = 36.f;
+// The straight way is taken as soon as it misses the heights by this much.
+inline constexpr float kRouteBrush = 16.f;
+inline constexpr float kRouteSteep = 9.f;
+inline constexpr float kRouteTurn = 22.f;
+inline constexpr float kRouteDrift = 60.f;
 // Going straight down a hill there is no loss of pace.
 inline constexpr float kTerrainDownhill = 1.f;
 inline constexpr float kTerrainRoad = 1.1f;

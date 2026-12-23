@@ -322,7 +322,7 @@ UnitType readUnit(const std::string &id, const Json &json, const std::string &po
 
 MapDef readMap(const Json &json, const std::string &pointer, const StringTable &zh, const Reader &reader) {
     requireObject(json, pointer, reader);
-    rejectUnknown(json, pointer, reader, {"width", "height", "paddies", "hills", "road", "post_station", "labels"});
+    rejectUnknown(json, pointer, reader, {"width", "height", "paddies", "hills", "ridges", "road", "post_station", "labels"});
     MapDef map;
     map.width = static_cast<float>(fieldNumber(json, pointer, "width", reader));
     map.height = static_cast<float>(fieldNumber(json, pointer, "height", reader));
@@ -349,6 +349,29 @@ MapDef readMap(const Json &json, const std::string &pointer, const StringTable &
         const std::vector<double> hill = fixedNumbers((*hills)[i], at, 4, reader);
         map.hills.push_back({static_cast<float>(hill[0]), static_cast<float>(hill[1]), static_cast<float>(hill[2]),
                              static_cast<float>(hill[3])});
+    }
+
+    if (const Json *ridges = findField(json, pointer, "ridges", false, reader)) {
+        const std::string ridgesAt = child(pointer, "ridges");
+        if (!ridges->is_array()) {
+            reader.fail(ridgesAt, "expected an array");
+        }
+        for (std::size_t i = 0; i < ridges->size(); ++i) {
+            const std::string at = child(ridgesAt, std::to_string(i));
+            requireObject((*ridges)[i], at, reader);
+            rejectUnknown((*ridges)[i], at, reader, {"half_width", "points"});
+            RidgeDef ridge;
+            ridge.halfWidth = static_cast<float>(fieldNumber((*ridges)[i], at, "half_width", reader));
+            greaterThanZero(ridge.halfWidth, child(at, "half_width"), reader);
+            const Json *points = findField((*ridges)[i], at, "points", true, reader);
+            if (!points->is_array() || points->size() < 2) {
+                reader.fail(child(at, "points"), "expected at least two points");
+            }
+            for (std::size_t p = 0; p < points->size(); ++p) {
+                ridge.points.push_back(readPoint((*points)[p], child(child(at, "points"), std::to_string(p)), reader));
+            }
+            map.ridges.push_back(std::move(ridge));
+        }
     }
 
     const Json *road = findField(json, pointer, "road", true, reader);
@@ -591,6 +614,120 @@ FlowDef readFlow(const Json &json, const std::string &pointer, const std::vector
     return flow;
 }
 
+BreakoutDef readBreakout(const Json &json, const std::string &pointer, const GameDefs &defs, const MapDef &map,
+                         const std::vector<SpawnGroup> &groups, const StringTable &zh, const Reader &reader) {
+    requireObject(json, pointer, reader);
+    rejectUnknown(json, pointer, reader,
+                  {"basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "refill",
+                   "relief"});
+    const auto number = [&](const Json &from, const std::string &at, const char *key) {
+        return static_cast<float>(fieldNumber(from, at, key, reader));
+    };
+    const auto group = [&](const Json &from, const std::string &at, Side side) {
+        const std::string id = fieldString(from, at, "spawn_group", reader);
+        const auto found =
+            std::find_if(groups.begin(), groups.end(), [&](const SpawnGroup &item) { return item.id == id; });
+        if (found == groups.end()) {
+            reader.fail(child(at, "spawn_group"), "unknown group (got " + id + ")");
+        }
+        for (const Placement &unit : found->units) {
+            if (defs.types[unit.type].side != side) {
+                reader.fail(child(at, "spawn_group"), "a unit of group " + id + " is on the wrong side");
+            }
+        }
+        return id;
+    };
+    const auto points = [&](const Json &from, const std::string &at, const char *key) {
+        const Json *list = findField(from, at, key, true, reader);
+        if (!list->is_array() || list->empty()) {
+            reader.fail(child(at, key), "expected at least one point");
+        }
+        std::vector<Vec2> out;
+        for (std::size_t i = 0; i < list->size(); ++i) {
+            const std::string pointAt = child(child(at, key), std::to_string(i));
+            out.push_back(readPoint((*list)[i], pointAt, reader));
+            if (!insideMap(out.back(), map.width, map.height)) {
+                reader.fail(pointAt, "must be inside the map");
+            }
+        }
+        return out;
+    };
+    BreakoutDef breakout;
+    breakout.enabled = true;
+    const std::vector<double> basin =
+        fixedNumbers(*findField(json, pointer, "basin", true, reader), child(pointer, "basin"), 4, reader);
+    breakout.basin = {static_cast<float>(basin[0]), static_cast<float>(basin[1]), static_cast<float>(basin[2]),
+                      static_cast<float>(basin[3])};
+    breakout.share = number(json, pointer, "share");
+    breakout.lingerSec = number(json, pointer, "linger_sec");
+    breakout.latestSec = number(json, pointer, "latest_sec");
+    breakout.baitLine = points(json, pointer, "bait_line");
+    breakout.holdAfterSec = number(json, pointer, "hold_after_sec");
+
+    const Json *ambush = findField(json, pointer, "ambush", true, reader);
+    if (!ambush->is_array() || ambush->empty()) {
+        reader.fail(child(pointer, "ambush"), "expected at least one group");
+    }
+    for (std::size_t i = 0; i < ambush->size(); ++i) {
+        const std::string at = child(child(pointer, "ambush"), std::to_string(i));
+        const Json &item = (*ambush)[i];
+        requireObject(item, at, reader);
+        rejectUnknown(item, at, reader, {"spawn_group", "duty", "after_sec", "mirror"});
+        AmbushDef part;
+        part.spawnGroup = group(item, at, Side::Jp);
+        const std::string duty = fieldString(item, at, "duty", reader);
+        if (duty != "block" && duty != "press") {
+            reader.fail(child(at, "duty"), "unknown value " + duty);
+        }
+        part.duty = duty == "block" ? AiDuty::Block : AiDuty::Press;
+        part.afterSec = number(item, at, "after_sec");
+        part.mirror = fieldBool(item, at, "mirror", reader);
+        breakout.ambush.push_back(std::move(part));
+    }
+
+    const std::string refillAt = child(pointer, "refill");
+    const Json *refill = findField(json, pointer, "refill", true, reader);
+    requireObject(*refill, refillAt, reader);
+    rejectUnknown(*refill, refillAt, reader, {"every_sec", "least_sec", "cap", "types", "spots", "label_key"});
+    breakout.refill.everySec = number(*refill, refillAt, "every_sec");
+    greaterThanZero(breakout.refill.everySec, child(refillAt, "every_sec"), reader);
+    breakout.refill.leastSec = number(*refill, refillAt, "least_sec");
+    greaterThanZero(breakout.refill.leastSec, child(refillAt, "least_sec"), reader);
+    breakout.refill.cap = fieldInt(*refill, refillAt, "cap", reader);
+    const Json *types = findField(*refill, refillAt, "types", true, reader);
+    if (!types->is_array() || types->empty()) {
+        reader.fail(child(refillAt, "types"), "expected at least one unit type");
+    }
+    for (std::size_t i = 0; i < types->size(); ++i) {
+        const std::string at = child(child(refillAt, "types"), std::to_string(i));
+        if (!(*types)[i].is_string()) {
+            reader.fail(at, "expected a string");
+        }
+        const std::uint16_t type = requireType(defs, (*types)[i].get<std::string>(), at, reader);
+        if (defs.types[type].side != Side::Jp) {
+            reader.fail(at, "must be a Japanese type");
+        }
+        breakout.refill.types.push_back(type);
+    }
+    breakout.refill.spots = points(*refill, refillAt, "spots");
+    breakout.refill.labelKey = fieldString(*refill, refillAt, "label_key", reader);
+    for (const std::uint16_t type : breakout.refill.types) {
+        requireKey(zh, breakout.refill.labelKey + defs.types[type].id, child(refillAt, "label_key"), reader);
+    }
+
+    const std::string reliefAt = child(pointer, "relief");
+    const Json *relief = findField(json, pointer, "relief", true, reader);
+    requireObject(*relief, reliefAt, reader);
+    rejectUnknown(*relief, reliefAt, reader,
+                  {"spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below"});
+    breakout.relief.spawnGroup = group(*relief, reliefAt, Side::Ming);
+    breakout.relief.atSec = number(*relief, reliefAt, "at_sec");
+    breakout.relief.earliestSec = number(*relief, reliefAt, "earliest_sec");
+    breakout.relief.commanderMenBelow = number(*relief, reliefAt, "commander_men_below");
+    breakout.relief.armyMenBelow = number(*relief, reliefAt, "army_men_below");
+    return breakout;
+}
+
 } // namespace
 
 GameDefs loadUnits(const std::filesystem::path &path, const StringTable *zhHant) {
@@ -731,7 +868,7 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
     requireSchema(json, reader);
     rejectUnknown(json, "", reader,
                   {"schema", "id", "name_key", "start_clock", "map", "commander", "exit", "deployment", "groups",
-                   "flow", "ai", "result", "difficulties", "opening_view"});
+                   "flow", "breakout", "fog", "ai", "result", "difficulties", "opening_view"});
     ScenarioDef scenario;
     scenario.id = fieldString(json, "", "id", reader);
     scenario.nameKey = fieldString(json, "", "name_key", reader);
@@ -796,6 +933,19 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
 
     if (json.contains("flow")) {
         scenario.flow = readFlow(json.at("flow"), "/flow", scenario.groups, reader);
+    }
+
+    if (const Json *breakout = findField(json, "", "breakout", false, reader)) {
+        if (scenario.flow.enabled) {
+            reader.fail("/breakout", "a scenario has either flow or breakout");
+        }
+        scenario.breakout = readBreakout(*breakout, "/breakout", defs, scenario.map, scenario.groups, zhHant, reader);
+    }
+    if (const Json *fog = findField(json, "", "fog", false, reader)) {
+        requireObject(*fog, "/fog", reader);
+        rejectUnknown(*fog, "/fog", reader, {"sight"});
+        scenario.fog.sight = static_cast<float>(fieldNumber(*fog, "/fog", "sight", reader));
+        greaterThanZero(scenario.fog.sight, "/fog/sight", reader);
     }
 
     const Json *ai = findField(json, "", "ai", true, reader);

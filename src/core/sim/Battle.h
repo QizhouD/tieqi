@@ -2,6 +2,7 @@
 
 #include "core/defs/ScenarioDef.h"
 #include "core/defs/UnitType.h"
+#include "core/rules/Route.h"
 #include "core/rules/Terrain.h"
 #include "core/sim/Command.h"
 #include "core/sim/Event.h"
@@ -124,6 +125,8 @@ class Battle {
     bool anyAlive(Side side) const;
     void moveUnit(Unit &unit);
     void routMove(Unit &unit);
+    // Where to head for now to reach the goal: the goal itself, or the next corner of the way round steep heights.
+    Vec2 steer(Unit &unit, Vec2 goal);
     static void advance(Unit &unit);
     void slowDown(Unit &unit);
     void breathe(Unit &unit, const Ground &ground, float slope);
@@ -155,6 +158,7 @@ class Battle {
     GameDefs defs_;
     ScenarioDef scenario_;
     BattleOptions options_;
+    RouteMap routes_;
     Rng rng_;
     std::vector<Unit> units_;
     std::vector<Command> commands_;

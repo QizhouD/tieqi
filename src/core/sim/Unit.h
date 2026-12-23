@@ -55,6 +55,9 @@ struct Unit {
     bool vanguard = false;
     bool deploying = false;
     UnitId origin = kNoUnit;
+    // Corners still to turn on the way round the steep heights, and the goal they lead to. Empty when the way is clear.
+    std::vector<Vec2> route;
+    Vec2 routeGoal{};
     // The ground this unit defends, chosen by the terrain doctrine.
     std::optional<Vec2> post;
     AiStance stance = AiStance::None;

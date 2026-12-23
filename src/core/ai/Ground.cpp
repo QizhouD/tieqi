@@ -135,7 +135,8 @@ std::optional<Vec2> Battle::choosePost(const Unit &unit, Vec2 anchor, float radi
             const Vec2 point = anchor + offset;
             const float walk = std::sqrt(dot(offset, offset));
             if (walk > radius || point.x < kOrderEdge || point.y < kOrderEdge ||
-                point.x > scenario_.map.width - kOrderEdge || point.y > scenario_.map.height - kOrderEdge) {
+                point.x > scenario_.map.width - kOrderEdge || point.y > scenario_.map.height - kOrderEdge ||
+                steepAt(scenario_.map, point)) {
                 continue;
             }
             float nearest = -1.f;

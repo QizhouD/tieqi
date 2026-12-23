@@ -1,6 +1,7 @@
 #include "app/MapDetail.h"
 #include "app/MapTiles.h"
 #include "app/Viewport.h"
+#include "core/rules/Terrain.h"
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <algorithm>
@@ -33,7 +34,7 @@ bool onHill(const MapDef &map, Vec2 p) {
         if (x * x + y * y <= 1.f)
             return true;
     }
-    return false;
+    return steepAt(map, p);
 }
 void quad(sf::VertexArray &out, const std::array<Vec2, 4> &points, sf::Color color, float texScale = 0.f) {
     for (const unsigned i : {0u, 1u, 2u, 0u, 2u, 3u}) {
@@ -143,6 +144,14 @@ std::vector<MapTree> placeTrees(const MapDef &map, std::uint32_t seed, Aabb exit
     std::vector<Vec2> centers;
     for (const auto &hill : map.hills)
         centers.push_back({hill.cx, hill.cy});
+    // The steep heights are wooded from end to end.
+    for (const auto &ridge : map.ridges)
+        for (std::size_t i = 0; i + 1 < ridge.points.size(); ++i) {
+            const Vec2 along = ridge.points[i + 1] - ridge.points[i];
+            const int groves = std::max(1, static_cast<int>(std::hypot(along.x, along.y) / 90.f));
+            for (int n = 0; n < groves; ++n)
+                centers.push_back(ridge.points[i] + along * ((static_cast<float>(n) + 0.5f) / static_cast<float>(groves)));
+        }
     const float share = std::max(1.f, map.width * map.height / (kZoomFieldW * kZoomFieldH));
     const int margins = 2 * static_cast<int>(std::lround(4.f * std::sqrt(share)));
     const auto wanted = static_cast<std::size_t>(230.f * share);

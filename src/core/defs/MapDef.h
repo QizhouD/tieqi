@@ -27,6 +27,13 @@ struct RoadDef {
     std::vector<Vec2> points;
 };
 
+// A chain of steep, wooded heights along a line (B2). Companies can struggle over it, very slowly, and nobody sees
+// through it.
+struct RidgeDef {
+    float halfWidth = 0.f;
+    std::vector<Vec2> points;
+};
+
 enum class TextAlign : std::uint8_t { Left, Center };
 
 struct MapLabel {
@@ -42,6 +49,7 @@ struct MapDef {
     float height = 0.f;
     std::vector<Aabb> paddies;
     std::vector<Ellipse> hills;
+    std::vector<RidgeDef> ridges;
     RoadDef road;
     Vec2 postStation{};
     std::vector<MapLabel> labels;

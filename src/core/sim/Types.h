@@ -14,7 +14,7 @@ inline constexpr UnitId kNoUnit = 0xFFFFFFFF;
 enum class Side : std::uint8_t { Ming, Jp };
 enum class UnitState : std::uint8_t { Steady, Wavering, Broken, Routing, Gone };
 enum class GoneReason : std::uint8_t { None, Dispersed, Fled, Withdrawn, GeneralKilled, Merged };
-enum class Terrain : std::uint8_t { Open, Road, Hill, Paddy };
+enum class Terrain : std::uint8_t { Open, Road, Hill, Paddy, Steep };
 enum class ContactSide : std::uint8_t { Front, Flank, Rear };
 
 // How horse carries out an attack. Auto leaves it to the riders' behaviour tree (Riders.cpp).

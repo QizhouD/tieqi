@@ -59,7 +59,7 @@ std::uint32_t ticksFromSeconds(float seconds) {
 } // namespace
 
 Battle::Battle(const GameDefs &defs, const ScenarioDef &scenario, std::uint64_t seed, BattleOptions opts)
-    : defs_(defs), scenario_(scenario), options_(opts), rng_(seed) {
+    : defs_(defs), scenario_(scenario), options_(opts), routes_(scenario_.map), rng_(seed) {
     for (const Placement &place : scenario_.deployment) {
         const UnitType &type = defs_.types.at(place.type);
         Unit unit;
@@ -275,6 +275,11 @@ std::uint64_t Battle::stateHash() const {
         mixBool(hash, unit.post.has_value());
         if (unit.post) {
             mixPod(hash, *unit.post);
+        }
+        const std::uint32_t corners = static_cast<std::uint32_t>(unit.route.size());
+        mixPod(hash, corners);
+        for (const Vec2 &corner : unit.route) {
+            mixPod(hash, corner);
         }
         mixPod(hash, unit.stance);
         mixPod(hash, unit.tactic);
@@ -496,6 +501,7 @@ void Battle::moveUnit(Unit &unit) {
     }
 
     Vec2 goal = unit.pos;
+    Vec2 heading = unit.pos;
     bool hasGoal = false;
     bool charge = false;
     float distance = 0.f;
@@ -515,8 +521,10 @@ void Battle::moveUnit(Unit &unit) {
             rideRound(unit, units_[unit.order.target]);
             return;
         }
+        heading = steer(unit, goal);
         const float reach = cavalry ? kCavalryChargeMeters : kInfantryChargeMeters;
-        if (type.run > 0.f) {
+        // Nobody gallops round a corner into the enemy.
+        if (type.run > 0.f && unit.route.size() <= 1) {
             charge = unit.charging ? distance < reach * kChargeKeep
                                    : (readyToCharge(unit) && distance > kChargeMinMeters && distance < reach);
         }
@@ -528,9 +536,11 @@ void Battle::moveUnit(Unit &unit) {
             slowDown(unit);
             return;
         }
+        heading = steer(unit, goal);
         hasGoal = true;
     }
     if (!hasGoal) {
+        unit.route.clear();
         unit.charging = false;
         // Pull up along the way it was going before turning to face anything.
         slowDown(unit);
@@ -548,7 +558,7 @@ void Battle::moveUnit(Unit &unit) {
     }
 
     unit.stillSec = 0.f;
-    const float want = directionOf(unit.pos, goal);
+    const float want = directionOf(unit.pos, heading);
     unit.facing = turnToward(unit.facing, want, type.turn * (charge ? kChargeTurn : 1.f) * kTickSeconds);
     const float diff = std::fabs(angDiff(want, unit.facing));
     if (charge) {
@@ -573,6 +583,25 @@ void Battle::moveUnit(Unit &unit) {
         }
     }
     clampPos(unit);
+}
+
+Vec2 Battle::steer(Unit &unit, Vec2 goal) {
+    if (!routes_.needed()) {
+        return goal;
+    }
+    if (!crossesSteep(scenario_.map, unit.pos, goal, kRouteBrush)) {
+        unit.route.clear();
+        return goal;
+    }
+    const Vec2 drift = goal - unit.routeGoal;
+    if (unit.route.empty() || dot(drift, drift) > kRouteDrift * kRouteDrift) {
+        unit.route = routes_.find(scenario_.map, unit.pos, goal);
+        unit.routeGoal = goal;
+    }
+    while (unit.route.size() > 1 && length(unit.route.front() - unit.pos) < kRouteTurn) {
+        unit.route.erase(unit.route.begin());
+    }
+    return unit.route.size() > 1 ? unit.route.front() : goal;
 }
 
 void Battle::advance(Unit &unit) {
@@ -740,7 +769,13 @@ void Battle::routMove(Unit &unit) {
     const bool cavalry = type.cls == UnitClass::Cavalry;
     unit.routSec += kTickSeconds;
     unit.charging = false;
+    const Vec2 home = unit.side == Side::Ming ? Vec2{scenario_.exit.rect.x + scenario_.exit.rect.w * 0.5f, 0.f}
+                                              : Vec2{unit.pos.x, scenario_.map.height};
     Vec2 dir{0.f, unit.side == Side::Ming ? -1.f : 1.f};
+    if (routes_.needed()) {
+        const float bearing = directionOf(unit.pos, steer(unit, home));
+        dir = {std::cos(bearing), std::sin(bearing)};
+    }
     if (const Unit *enemy = nearestEnemy(unit, -1.f)) {
         const Vec2 away = unit.pos - enemy->pos;
         const float distance = length(away);

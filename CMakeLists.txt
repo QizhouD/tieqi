@@ -23,7 +23,8 @@ add_library(tq_core STATIC
     src/core/ai/Mind.cpp
     src/core/ai/Riders.cpp
     src/core/rules/Combat.cpp
-    src/core/rules/Preview.cpp)
+    src/core/rules/Preview.cpp
+    src/core/rules/Route.cpp)
 target_include_directories(tq_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 tq_apply_warnings(tq_core)
 
@@ -137,6 +138,7 @@ if(TQ_BUILD_TESTS)
         tests/placeholder.cpp
         tests/core/geometry.cpp
         tests/core/terrain.cpp
+        tests/core/route.cpp
         tests/data/load.cpp
         tests/core/sim.cpp
         tests/core/combat.cpp
