@@ -1,9 +1,10 @@
 // The terrain doctrine: hold good ground, receive charges in place, strike only what is spent and close, and advance by
-// bounds from one piece of ground to the next. The grand assault hands the units back to the pursuit logic in Ai.cpp.
+// bounds from one piece of ground to the next. The behaviour trees in Mind.cpp put these actions in order.
 
 #include "core/ai/Ground.h"
 
 #include "core/ai/Ai.h"
+#include "core/ai/Mind.h"
 #include "core/math/Geometry.h"
 #include "core/rules/Combat.h"
 #include "core/rules/Terrain.h"
@@ -352,93 +353,111 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
     stand(unit, face);
 }
 
-// Returns false when the unit belongs to the pursuit logic: in the grand assault, and for the main general.
-bool Battle::holdGround(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese) {
-    const UnitType &type = typeOf(unit);
-    if (type.ai == AiRole::None || type.ai == AiRole::MainGeneral) {
-        return false;
-    }
+// Horse riding at this company: turn to it and stand. In the grand assault only the spears still do.
+bool Mind::brace() {
     const Unit *charger = nullptr;
     float chargerGap = 0.f;
-    for (UnitId id : ming) {
-        const Unit &rider = units_[id];
-        const float gap = distance(unit.pos, rider.pos);
-        if (fighting(rider) && chargesAt(rider, unit) && (charger == nullptr || gap < chargerGap)) {
+    for (UnitId id : ming_) {
+        const Unit &rider = battle_.units_[id];
+        const float gap = distance(unit_.pos, rider.pos);
+        if (fighting(rider) && chargesAt(rider, unit_) && (charger == nullptr || gap < chargerGap)) {
             charger = &rider;
             chargerGap = gap;
         }
     }
-    if (charger != nullptr && (!grandAssault_ || type.ai == AiRole::PikeLine)) {
-        unit.stance = AiStance::Brace;
-        stand(unit, bearing(unit.pos, charger->pos));
-        return true;
-    }
-    if (grandAssault_) {
-        unit.stance = AiStance::Assault;
-        unit.post.reset();
+    if (charger == nullptr || (battle_.grandAssault_ && battle_.typeOf(unit_).ai != AiRole::PikeLine)) {
         return false;
     }
-    if (unit.state == UnitState::Wavering && unit.morale < capOf(unit, type) - kAiFallSlack) {
-        const Unit *near = nullptr;
-        float gap = 0.f;
-        for (UnitId id : ming) {
-            const float reach = distance(unit.pos, units_[id].pos);
-            if (fighting(units_[id]) && (near == nullptr || reach < gap)) {
-                near = &units_[id];
-                gap = reach;
-            }
-        }
-        if (near != nullptr && gap > kAiFallSafe) {
-            if (unit.stance != AiStance::FallBack) {
-                const Vec2 back = unit.pos - heading(bearing(unit.pos, near->pos)) * kAiFallMeters;
-                march(unit,
-                      {std::clamp(back.x, kOrderEdge, scenario_.map.width - kOrderEdge),
-                       std::clamp(back.y, kOrderEdge, scenario_.map.height - kOrderEdge)},
-                      bearing(unit.pos, near->pos));
-                unit.stance = AiStance::FallBack;
-            }
-            return true;
+    unit_.stance = AiStance::Brace;
+    stand(unit_, bearing(unit_.pos, charger->pos));
+    return true;
+}
+
+// The grand assault hands everyone to the pursuit rules.
+bool Mind::assault() {
+    if (!battle_.grandAssault_) {
+        return false;
+    }
+    unit_.stance = AiStance::Assault;
+    unit_.post.reset();
+    return pursue();
+}
+
+bool Mind::fallBack() {
+    if (unit_.state != UnitState::Wavering || unit_.morale >= capOf(unit_, battle_.typeOf(unit_)) - kAiFallSlack) {
+        return false;
+    }
+    const Unit *near = nullptr;
+    float gap = 0.f;
+    for (UnitId id : ming_) {
+        const Unit &rider = battle_.units_[id];
+        const float reach = distance(unit_.pos, rider.pos);
+        if (fighting(rider) && (near == nullptr || reach < gap)) {
+            near = &rider;
+            gap = reach;
         }
     }
-    if (type.ai != AiRole::Gunner) {
-        const Vec2 home = unit.post.value_or(unit.pos);
-        const float leash = type.ai != AiRole::PikeLine && phase_ >= 2 ? kAiLeashPress : leashOf(type.ai);
-        const Unit *best = nullptr;
-        float bestScore = 0.f;
-        for (UnitId id : ming) {
-            const Unit &target = units_[id];
-            const bool current = unit.order.type == Order::Type::Attack && unit.order.target == id;
-            if (distance(home, target.pos) > leash * (current ? kAiLeashKeep : 1.f)) {
-                continue;
-            }
-            const bool sally = type.ai == AiRole::Shock && unit.state == UnitState::Steady &&
-                               (current || (unit.recoverSec <= 0.f && outnumbers(unit, target, ming, japanese)));
-            const bool open = sally || !fighting(target) || target.state == UnitState::Wavering ||
-                              target.recoverSec > 0.f || !target.contacts.empty() ||
-                              distance(unit.pos, target.pos) < kAiCloseMeters;
-            if (!open) {
-                continue;
-            }
-            float score = scoreTarget(unit, type, target, typeOf(target), units_, defs_);
-            if (current) {
-                score /= kAiSwitchKeep;
-            }
-            if (best == nullptr || score > bestScore) {
-                best = &target;
-                bestScore = score;
-            }
+    if (near == nullptr || gap <= kAiFallSafe) {
+        return false;
+    }
+    if (unit_.stance != AiStance::FallBack) {
+        const MapDef &map = battle_.scenario_.map;
+        const Vec2 back = unit_.pos - heading(bearing(unit_.pos, near->pos)) * kAiFallMeters;
+        march(unit_,
+              {std::clamp(back.x, kOrderEdge, map.width - kOrderEdge),
+               std::clamp(back.y, kOrderEdge, map.height - kOrderEdge)},
+              bearing(unit_.pos, near->pos));
+        unit_.stance = AiStance::FallBack;
+    }
+    return true;
+}
+
+// The best open target inside the leash around the company's ground.
+bool Mind::counter() {
+    const UnitType &type = battle_.typeOf(unit_);
+    const Vec2 home = unit_.post.value_or(unit_.pos);
+    const float leash = type.ai != AiRole::PikeLine && battle_.phase_ >= 2 ? kAiLeashPress : leashOf(type.ai);
+    const Unit *best = nullptr;
+    float bestScore = 0.f;
+    for (UnitId id : ming_) {
+        const Unit &target = battle_.units_[id];
+        const bool current = unit_.order.type == Order::Type::Attack && unit_.order.target == id;
+        if (distance(home, target.pos) > leash * (current ? kAiLeashKeep : 1.f)) {
+            continue;
         }
-        if (best != nullptr) {
-            strike(unit, best->id);
-            return true;
+        const bool sally =
+            type.ai == AiRole::Shock && unit_.state == UnitState::Steady &&
+            (current || (unit_.recoverSec <= 0.f && battle_.outnumbers(unit_, target, ming_, japanese_)));
+        const bool open = sally || !fighting(target) || target.state == UnitState::Wavering ||
+                          target.recoverSec > 0.f || !target.contacts.empty() ||
+                          distance(unit_.pos, target.pos) < kAiCloseMeters;
+        if (!open) {
+            continue;
+        }
+        float score = scoreTarget(unit_, type, target, battle_.typeOf(target), battle_.units_, battle_.defs_);
+        if (current) {
+            score /= kAiSwitchKeep;
+        }
+        if (best == nullptr || score > bestScore) {
+            best = &target;
+            bestScore = score;
         }
     }
-    if (type.ai == AiRole::VanGeneral) {
-        unit.stance = AiStance::Hold;
-        holdLeader(unit, japanese);
-        return true;
+    if (best == nullptr) {
+        return false;
     }
-    holdPost(unit, ming, japanese);
+    strike(unit_, best->id);
+    return true;
+}
+
+bool Mind::lead() {
+    unit_.stance = AiStance::Hold;
+    battle_.holdLeader(unit_, japanese_);
+    return true;
+}
+
+bool Mind::post() {
+    battle_.holdPost(unit_, ming_, japanese_);
     return true;
 }
 

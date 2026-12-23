@@ -46,6 +46,8 @@ struct BattleResult {
     float rate = 0.f;
 };
 
+class Mind;
+
 class Battle {
   public:
     Battle(const GameDefs &defs, const ScenarioDef &scenario, std::uint64_t seed, BattleOptions opts = {});
@@ -76,10 +78,10 @@ class Battle {
 
   private:
     friend class testing::BattleAccess;
+    friend class Mind;
     void apply(const Command &cmd);
     void devSpawn(const Command &cmd);
     void aiThink();
-    bool holdGround(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
     void holdLeader(Unit &unit, std::span<const UnitId> japanese);
     void holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
     bool mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const;
