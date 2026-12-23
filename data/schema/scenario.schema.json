@@ -26,6 +26,21 @@
       }
     },
     "result": { "type": "object" },
+    "difficulties": {
+      "type": "array",
+      "contains": { "type": "object", "properties": { "id": { "const": "normal" } } },
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name_key"],
+        "properties": {
+          "id": { "type": "string" },
+          "name_key": { "type": "string" },
+          "enemy_morale": { "type": "number" },
+          "vanguard_delay_sec": { "type": "number" }
+        }
+      }
+    },
     "opening_view": {
       "type": "object",
       "additionalProperties": false,

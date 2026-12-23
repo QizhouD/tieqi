@@ -92,6 +92,14 @@ struct ResultDef {
     float minorRate = 0.f;
 };
 
+// One level of difficulty: what it changes from the scenario as written. "normal" changes nothing.
+struct DifficultyDef {
+    std::string id;
+    std::string nameKey;
+    float enemyMorale = 0.f;
+    float vanguardDelaySec = 0.f;
+};
+
 struct ScenarioDef {
     std::string id;
     std::string nameKey;
@@ -104,6 +112,7 @@ struct ScenarioDef {
     FlowDef flow;
     AiDef ai;
     ResultDef result;
+    std::vector<DifficultyDef> difficulties;
 };
 
 } // namespace tq

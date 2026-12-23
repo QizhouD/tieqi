@@ -1,7 +1,9 @@
 #include "data/Load.h"
+#include "core/defs/Difficulty.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <numbers>
@@ -284,4 +286,34 @@ TEST_CASE("opening_view is optional presentation data") {
     std::optional<OpeningView> view = OpeningView{};
     loadScenario(sourceRoot() / "tests/data/scenarios/duel_flat.json", defs, zh, &view);
     CHECK_FALSE(view.has_value());
+}
+
+TEST_CASE("difficulty levels load, and normal must be there and change nothing") {
+    const GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    REQUIRE(data.scenario.difficulties.size() == 3);
+    CHECK(data.scenario.difficulties[0].id == "easy");
+    CHECK(data.scenario.difficulties[1].id == kNormalDifficulty);
+    CHECK(data.scenario.difficulties[2].id == "hard");
+    expect(scenarioError("difficulty_normal.json"), "difficulty_normal.json:/difficulties/0/enemy_morale");
+    expect(scenarioError("difficulty_missing.json"), "difficulty_missing.json:/difficulties: needs a level");
+    expect(scenarioError("difficulty_field.json"), "difficulty_field.json:/difficulties/1");
+}
+
+TEST_CASE("a difficulty changes only the Japanese morale and the vanguard's patience") {
+    const GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    GameDefs defs = data.defs;
+    ScenarioDef scenario = data.scenario;
+    DifficultyDef level;
+    level.enemyMorale = 8.f;
+    level.vanguardDelaySec = -100000.f;
+    applyDifficulty(defs, scenario, level);
+    CHECK(scenario.ai.vanguardHoldSec == 0.f);
+    CHECK(scenario.result.decisiveRate == data.scenario.result.decisiveRate);
+    CHECK(scenario.result.decisiveEnemyBroken == data.scenario.result.decisiveEnemyBroken);
+    for (std::size_t i = 0; i < defs.types.size(); ++i) {
+        const float before = data.defs.types[i].morale;
+        const bool japanese = defs.types[i].side == Side::Jp;
+        CHECK(defs.types[i].morale == (japanese ? std::min(100.f, before + 8.f) : before));
+        CHECK(defs.types[i].men == data.defs.types[i].men);
+    }
 }

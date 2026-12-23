@@ -9,7 +9,7 @@ namespace tq {
 
 // Raid charges the softest target, breaks away, re-forms, and charges again, then withdraws once the exit opens.
 // Wait does nothing until the exit opens, then withdraws.
-enum class PolicyKind { Passive, Scripted, Raid, Wait };
+enum class PolicyKind { Passive, Scripted, Raid, Wait, Skirmish };
 
 const char *policyName(PolicyKind policy);
 

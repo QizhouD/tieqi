@@ -669,13 +669,55 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     const bool intro = introShown(battle, frame.running);
     if (intro || ended) {
         pen.fill(17.f, 55.f, 1216.f, 932.f, rgb(0x100a08, 150));
-        const float cardW = 560.f;
+        const float cardW = intro ? 640.f : 560.f;
         const float cardX = 17.f + (1216.f - cardW) * 0.5f;
         const float cardY = 70.f;
         const float textX = cardX + 24.f;
         const float textW = cardW - 48.f;
         const auto labelWidth = [&](const char *key) {
             return pen.measure(*pen.body, strings.text(key), fontPx(13.f, pen.scale), false) / pen.scale + 22.f;
+        };
+        const auto difficultyName = [&]() -> std::string {
+            if (frame.difficulties != nullptr) {
+                for (const DifficultyDef &level : *frame.difficulties) {
+                    if (level.id == frame.difficulty) {
+                        return strings.text(level.nameKey);
+                    }
+                }
+            }
+            return {};
+        };
+        // The difficulty, centred: a label and one button per level, or the level alone when a replay locks it.
+        const auto drawDifficultyRow = [&](float &rowY) {
+            if (frame.difficulties == nullptr || frame.difficulties->empty()) {
+                return;
+            }
+            const std::string label = strings.text("ui.difficulty");
+            const float nameW = pen.measure(*pen.body, label, fontPx(13.f, pen.scale), false) / pen.scale + 10.f;
+            if (frame.numberLocked) {
+                pen.text(*pen.body, label + " " + difficultyName(), 13.f, cardX + cardW * 0.5f, rowY + 5.f, kInk, false,
+                         0.5f);
+                rowY += 34.f;
+                return;
+            }
+            const std::size_t count = std::min<std::size_t>(frame.difficulties->size(), 3);
+            const float gap = 8.f;
+            float choiceW = 72.f;
+            for (std::size_t index = 0; index < count; ++index) {
+                choiceW = std::max(choiceW, labelWidth((*frame.difficulties)[index].nameKey.c_str()));
+            }
+            const float total = nameW + (choiceW + gap) * static_cast<float>(count) - gap;
+            float x = cardX + (cardW - total) * 0.5f;
+            pen.text(*pen.body, label, 13.f, x, rowY + 5.f, kInk, false);
+            x += nameW;
+            constexpr HudAction kActions[] = {HudAction::Difficulty0, HudAction::Difficulty1, HudAction::Difficulty2};
+            for (std::size_t index = 0; index < count; ++index) {
+                const DifficultyDef &level = (*frame.difficulties)[index];
+                button(x, rowY, choiceW, 28.f, strings.text(level.nameKey), kActions[index], true,
+                       level.id == frame.difficulty, false);
+                x += choiceW + gap;
+            }
+            rowY += 36.f;
         };
         // The battle number, centred: a label, the number (click it to type one), and a button that draws another.
         const auto drawNumberRow = [&](float &rowY) {
@@ -734,11 +776,10 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             }
             pen.text(*pen.body, strings.text("ui.help_title"), 12.f, textX, textY + 4.f, rgb(0x7a6346), false);
             textY += 22.f;
-            const char *helpKeys[] = {"ui.help.pick",   "ui.help.ground", "ui.help.hover", "ui.help.keys",
-                                      "ui.help.camera", "ui.help.status", "ui.help.touch"};
+            const char *helpKeys[] = {"ui.help.pick", "ui.help.ground", "ui.help.hover",
+                                      "ui.help.keys", "ui.help.camera", "ui.help.status"};
             const char *helpBody[] = {"ui.help.pick_body", "ui.help.ground_body", "ui.help.hover_body",
-                                      "ui.help.keys_body", "ui.help.camera_body", "ui.help.status_body",
-                                      "ui.help.touch_body"};
+                                      "ui.help.keys_body", "ui.help.camera_body", "ui.help.status_body"};
             for (std::size_t index = 0; index < std::size(helpKeys); ++index) {
                 pen.text(*pen.body, strings.text(helpKeys[index]), 13.f, textX, textY, kInk, false);
                 const float labelW =
@@ -750,6 +791,16 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                     textY += 18.f;
                 }
             }
+            textY += 6.f;
+            if (frame.grades != nullptr) {
+                const std::string hint = gradeHint(strings, *frame.grades);
+                for (const std::string &line : pen.wrap(*pen.body, hint, 13.f, textW, false)) {
+                    pen.text(*pen.body, line, 13.f, textX, textY, kCinnabar, false);
+                    textY += 18.f;
+                }
+                textY += 6.f;
+            }
+            drawDifficultyRow(textY);
             const float goW = 120.f;
             button(cardX + (cardW - goW) * 0.5f, textY + 8.f, goW, 36.f, strings.text("ui.start"), HudAction::ToggleRun,
                    true, false, true);
@@ -775,8 +826,11 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             pen.stroke(cardX, cardY, cardW, cardH, rgb(0xb9a57c));
             float textY = cardY + 18.f;
             pen.text(*pen.body, card.eyebrow, 12.f, textX, textY, rgb(0x7a6346), false);
-            pen.text(*pen.body, strings.text("ui.number") + " " + std::to_string(frame.battleNumber), 12.f,
-                     textX + textW, textY, rgb(0x7a6346), false, 1.f);
+            const std::string level = difficultyName();
+            pen.text(*pen.body,
+                     (level.empty() ? level : level + " \u00b7 ") + strings.text("ui.number") + " " +
+                         std::to_string(frame.battleNumber),
+                     12.f, textX + textW, textY, rgb(0x7a6346), false, 1.f);
             textY += 20.f;
             pen.text(titleFont, card.grade, 64.f, textX, textY, card.victory ? kCinnabar : rgb(0x4a3d32), titleBold);
             textY += 78.f;

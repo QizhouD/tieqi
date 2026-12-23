@@ -20,6 +20,7 @@ struct Args {
     tq::PolicyKind policy = tq::PolicyKind::Scripted;
     bool ai = true;
     std::optional<tq::AiDoctrine> doctrine;
+    std::string difficulty = std::string(tq::kNormalDifficulty);
     std::uint32_t maxTicks = 18000;
     std::optional<std::filesystem::path> out;
     std::optional<std::filesystem::path> replayDir;
@@ -31,7 +32,8 @@ struct Args {
 
 void usage() {
     std::cerr << "tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted\n"
-              << "            [--no-ai] [--doctrine pursue|terrain] [--max-ticks 18000] [--out runs.csv] [--replay-dir "
+              << "            [--no-ai] [--doctrine pursue|terrain] [--difficulty easy|normal|hard] [--max-ticks "
+                 "18000] [--out runs.csv] [--replay-dir "
                  "replays/]\n"
               << "            [--events-out trace.jsonl] [--data-root data]\n";
 }
@@ -64,8 +66,10 @@ bool parse(int argc, char **argv, Args &args) {
                 args.policy = tq::PolicyKind::Raid;
             } else if (value == "wait") {
                 args.policy = tq::PolicyKind::Wait;
+            } else if (value == "skirmish") {
+                args.policy = tq::PolicyKind::Skirmish;
             } else {
-                std::cerr << "policy must be passive, scripted, raid, or wait\n";
+                std::cerr << "policy must be passive, scripted, raid, wait, or skirmish\n";
                 return false;
             }
         } else if (flag == "--doctrine") {
@@ -78,6 +82,8 @@ bool parse(int argc, char **argv, Args &args) {
                 std::cerr << "doctrine must be pursue or terrain\n";
                 return false;
             }
+        } else if (flag == "--difficulty") {
+            args.difficulty = need("--difficulty");
         } else if (flag == "--no-ai") {
             args.ai = false;
         } else if (flag == "--max-ticks") {
@@ -163,6 +169,7 @@ int main(int argc, char **argv) {
             request.policy = args.policy;
             request.seed = args.seed + static_cast<std::uint64_t>(i);
             request.ai = args.ai;
+            request.difficulty = args.difficulty;
             request.maxTicks = args.maxTicks;
             if (args.eventsOut) {
                 std::filesystem::path path = *args.eventsOut;

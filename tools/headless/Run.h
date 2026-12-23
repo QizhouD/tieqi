@@ -16,6 +16,7 @@ struct RunRequest {
     PolicyKind policy = PolicyKind::Passive;
     std::uint64_t seed = 1;
     bool ai = true;
+    std::string difficulty = std::string(kNormalDifficulty);
     std::uint32_t maxTicks = 18000;
     bool replay = false;
     std::vector<ReplayCommand> commands;

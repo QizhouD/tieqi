@@ -66,5 +66,10 @@
   },
   "ai": { "doctrine": "terrain", "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
   "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
+  "difficulties": [                // changes from the scenario as written; normal has none
+    { "id": "easy",   "name_key": "difficulty.easy",   "enemy_morale": -8 },
+    { "id": "normal", "name_key": "difficulty.normal" },
+    { "id": "hard",   "name_key": "difficulty.hard",   "enemy_morale": 8, "vanguard_delay_sec": -200 }
+  ],
   "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }

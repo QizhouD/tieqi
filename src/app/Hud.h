@@ -39,7 +39,11 @@ enum class HudAction : std::uint8_t {
     ToggleReducedMotion,
     // G1: Restart keeps the battle number, NewBattle draws another, EditNumber types one on the intro card.
     NewBattle,
-    EditNumber
+    EditNumber,
+    // G3: the levels in the scenario's order, on the intro card. Choosing one starts the same number afresh.
+    Difficulty0,
+    Difficulty1,
+    Difficulty2
 };
 
 // One entry of the settings card. Each label is drawn in its own language's font.
@@ -80,6 +84,11 @@ struct HudFrame {
     bool numberLocked = false;
     // What has been typed so far while the number is being edited.
     std::optional<std::string_view> numberTyped;
+    // A replay locks the difficulty along with the number.
+    const std::vector<DifficultyDef> *difficulties = nullptr;
+    std::string_view difficulty;
+    // The grade thresholds, told on the intro card.
+    const ResultDef *grades = nullptr;
 };
 
 // The intro (before the battle starts) or the result overlay covers the battlefield.

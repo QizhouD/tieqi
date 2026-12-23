@@ -1,5 +1,6 @@
 #include "data/Load.h"
 
+#include "core/defs/Difficulty.h"
 #include "core/rules/Constants.h"
 
 #include <nlohmann/json.hpp>
@@ -671,6 +672,51 @@ StringTable loadStrings(const std::filesystem::path &path, const StringTable *fa
     return table;
 }
 
+namespace {
+
+std::vector<DifficultyDef> readDifficulties(const Json &json, const std::string &pointer, const StringTable &zhHant,
+                                            Reader &reader) {
+    if (!json.is_array()) {
+        reader.fail(pointer, "expected an array");
+    }
+    std::vector<DifficultyDef> levels;
+    std::set<std::string> ids;
+    bool normal = false;
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        const std::string at = child(pointer, std::to_string(i));
+        const Json &item = json[i];
+        requireObject(item, at, reader);
+        rejectUnknown(item, at, reader, {"id", "name_key", "enemy_morale", "vanguard_delay_sec"});
+        DifficultyDef level;
+        level.id = fieldString(item, at, "id", reader);
+        if (!ids.insert(level.id).second) {
+            reader.fail(child(at, "id"), "duplicate id " + level.id);
+        }
+        level.nameKey = fieldString(item, at, "name_key", reader);
+        requireKey(zhHant, level.nameKey, child(at, "name_key"), reader);
+        const bool isNormal = level.id == kNormalDifficulty;
+        const auto change = [&](const char *key, float &value) {
+            if (findField(item, at, key, false, reader) == nullptr) {
+                return;
+            }
+            if (isNormal) {
+                reader.fail(child(at, key), "normal is the scenario as written and changes nothing");
+            }
+            value = static_cast<float>(fieldNumber(item, at, key, reader));
+        };
+        change("enemy_morale", level.enemyMorale);
+        change("vanguard_delay_sec", level.vanguardDelaySec);
+        normal = normal || isNormal;
+        levels.push_back(std::move(level));
+    }
+    if (!normal) {
+        reader.fail(pointer, "needs a level with id normal");
+    }
+    return levels;
+}
+
+} // namespace
+
 ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs, const StringTable &zhHant,
                          std::optional<OpeningView> *openingView) {
     Reader reader{path.generic_string()};
@@ -679,7 +725,7 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
     requireSchema(json, reader);
     rejectUnknown(json, "", reader,
                   {"schema", "id", "name_key", "start_clock", "map", "commander", "exit", "deployment", "groups",
-                   "flow", "ai", "result", "opening_view"});
+                   "flow", "ai", "result", "difficulties", "opening_view"});
     ScenarioDef scenario;
     scenario.id = fieldString(json, "", "id", reader);
     scenario.nameKey = fieldString(json, "", "name_key", reader);
@@ -766,6 +812,10 @@ ScenarioDef loadScenario(const std::filesystem::path &path, const GameDefs &defs
     scenario.result.decisiveRate = static_cast<float>(fieldNumber(*result, "/result", "decisive_rate", reader));
     scenario.result.decisiveEnemyBroken = fieldInt(*result, "/result", "decisive_enemy_broken", reader);
     scenario.result.minorRate = static_cast<float>(fieldNumber(*result, "/result", "minor_rate", reader));
+
+    if (const Json *levels = findField(json, "", "difficulties", false, reader)) {
+        scenario.difficulties = readDifficulties(*levels, "/difficulties", zhHant, reader);
+    }
 
     std::optional<OpeningView> parsedView;
     if (const Json *view = findField(json, "", "opening_view", false, reader)) {

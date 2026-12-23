@@ -9,6 +9,11 @@
 namespace tq {
 namespace {
 
+float distance(Vec2 a, Vec2 b) {
+    const Vec2 delta = a - b;
+    return std::sqrt(dot(delta, delta));
+}
+
 bool alive(const Unit &unit) { return unit.state != UnitState::Gone; }
 
 bool fighting(const Unit &unit) { return unit.state == UnitState::Steady || unit.state == UnitState::Wavering; }
@@ -22,6 +27,7 @@ void record(Battle &battle, std::vector<ReplayCommand> &recorded, ReplayCommand 
     issued.type = command.type;
     issued.units = units;
     issued.target = target;
+    issued.tactic = command.tactic.value_or(Tactic::Auto);
     if (command.point) {
         issued.point = *command.point;
     }
@@ -113,6 +119,129 @@ void raid(Battle &battle, std::vector<ReplayCommand> &recorded) {
     }
 }
 
+constexpr std::uint32_t kSkirmishEveryTicks = 3;
+constexpr std::uint32_t kSkirmishLeaveTicks = 135;
+constexpr float kSkirmishBackMeters = 126.f;
+constexpr float kSkirmishFreshMorale = 53.f;
+constexpr float kSkirmishFreshMen = 246.f;
+constexpr float kSkirmishGeneralFlees = 130.f;
+constexpr float kSkirmishGeneralSteps = 200.f;
+constexpr Vec2 kSkirmishExit{440.f, 15.f};
+
+float nearestJapanese(const Battle &battle, const Unit &unit) {
+    float nearest = 1.0e6f;
+    for (const Unit &other : battle.units()) {
+        if (other.side == Side::Jp && fighting(other)) {
+            nearest = std::min(nearest, distance(other.pos, unit.pos));
+        }
+    }
+    return nearest;
+}
+
+// How much a company wants this target: near, alone, not a spear wall, shaken or empty-handed.
+float skirmishScore(const Battle &battle, const Unit &unit, const Unit &target, bool taken) {
+    const UnitType &type = battle.typeOf(target);
+    float score = distance(target.pos, unit.pos) + 60.f;
+    score *= type.pike ? 4.7f : 1.f;
+    score *= target.state == UnitState::Wavering ? 0.3f : 1.f;
+    score *= type.range > 0.f ? 1.3f : 1.f;
+    score *= taken ? 1.4f : 1.f;
+    int supports = 0;
+    for (const Unit &other : battle.units()) {
+        if (other.id != target.id && other.side == Side::Jp && fighting(other) &&
+            distance(other.pos, target.pos) < 110.f) {
+            supports += 1;
+        }
+    }
+    score *= 1.f + 0.1f * static_cast<float>(supports);
+    return target.recoverSec > 0.f || target.reloadSec > 20.f ? score * 0.7f : score;
+}
+
+// A careful player: wedge charges at the weakest target, tired companies rest behind the line, everyone leaves soon
+// after the way out opens, and the general goes last. Shows what the grades ask for.
+void skirmish(Battle &battle, PolicyState &state, std::vector<ReplayCommand> &recorded) {
+    if (battle.tick() == 0) {
+        for (const Unit &unit : battle.units()) {
+            if (unit.side == Side::Ming) {
+                ReplayCommand command =
+                    order(Command::Type::Tactic, sceneOf(battle, unit.id), std::nullopt, std::nullopt);
+                command.tactic = Tactic::Wedge;
+                record(battle, recorded, std::move(command), {unit.id}, kNoUnit);
+            }
+        }
+    }
+    if (battle.tick() % kSkirmishEveryTicks != 0) {
+        return;
+    }
+    const bool leaving = state.phase2At > 0 && battle.tick() >= state.phase2At + kSkirmishLeaveTicks;
+    std::vector<bool> taken(battle.units().size(), false);
+    bool othersLeft = false;
+    for (const Unit &unit : battle.units()) {
+        if (unit.side != Side::Ming) {
+            continue;
+        }
+        if (fighting(unit) && unit.order.type == Order::Type::Attack && unit.order.target < taken.size()) {
+            taken[unit.order.target] = true;
+        }
+        othersLeft =
+            othersLeft || (!battle.typeOf(unit).general && (fighting(unit) || unit.state == UnitState::Broken));
+    }
+    for (const Unit &unit : battle.units()) {
+        if (unit.side != Side::Ming || !fighting(unit) || unit.breaking) {
+            continue;
+        }
+        const auto move = [&](Vec2 point) {
+            if (unit.order.type != Order::Type::Move || distance(unit.order.point, point) >= 30.f) {
+                record(battle, recorded, order(Command::Type::Move, sceneOf(battle, unit.id), point, std::nullopt),
+                       {unit.id}, kNoUnit);
+            }
+        };
+        const float gap = nearestJapanese(battle, unit);
+        if (battle.typeOf(unit).general) {
+            if (leaving && (!othersLeft || gap < kSkirmishGeneralFlees)) {
+                move(kSkirmishExit);
+            } else if (battle.exitOpen()) {
+                move({440.f, 75.f});
+            } else {
+                move({440.f, gap < kSkirmishGeneralSteps ? 90.f : 330.f});
+            }
+            continue;
+        }
+        if (leaving) {
+            move(kSkirmishExit);
+            continue;
+        }
+        if (unit.recoverSec > 0.f || unit.state == UnitState::Wavering || unit.morale < kSkirmishFreshMorale ||
+            unit.men < kSkirmishFreshMen) {
+            if (gap < kSkirmishBackMeters) {
+                move({unit.pos.x * 0.8f + 88.f, std::max(110.f, unit.pos.y - kSkirmishBackMeters)});
+            }
+            continue;
+        }
+        if (unit.order.type == Order::Type::Attack || !unit.contacts.empty()) {
+            continue;
+        }
+        const Unit *best = nullptr;
+        float bestScore = 0.f;
+        for (const Unit &other : battle.units()) {
+            if (other.side != Side::Jp || !fighting(other)) {
+                continue;
+            }
+            const float score = skirmishScore(battle, unit, other, taken[other.id]);
+            if (best == nullptr || score < bestScore) {
+                best = &other;
+                bestScore = score;
+            }
+        }
+        if (best != nullptr) {
+            taken[best->id] = true;
+            record(battle, recorded,
+                   order(Command::Type::Attack, sceneOf(battle, unit.id), std::nullopt, sceneOf(battle, best->id)),
+                   {unit.id}, best->id);
+        }
+    }
+}
+
 } // namespace
 
 const char *policyName(PolicyKind policy) {
@@ -125,11 +254,17 @@ const char *policyName(PolicyKind policy) {
         return "raid";
     case PolicyKind::Wait:
         return "wait";
+    case PolicyKind::Skirmish:
+        return "skirmish";
     }
     return "passive";
 }
 
 void applyPolicy(Battle &battle, PolicyKind policy, PolicyState &state, std::vector<ReplayCommand> &recorded) {
+    if (policy == PolicyKind::Skirmish) {
+        skirmish(battle, state, recorded);
+        return;
+    }
     if (policy == PolicyKind::Raid || policy == PolicyKind::Wait) {
         if (state.phase2At > 0 && battle.tick() >= state.phase2At + 10) {
             withdrawAll(battle, state, recorded);

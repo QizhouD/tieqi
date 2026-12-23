@@ -52,6 +52,8 @@ class App {
     void setLanguage(const std::string &language);
     void saveSettings() const;
     void restart();
+    // Rebuilds the definitions the next battle is made from. False when the scenario has no such level.
+    bool useDifficulty(const std::string &id);
     void playNumber(std::uint64_t number);
     void commitNumber();
     bool typeNumber(const KeyPress &press);
@@ -68,7 +70,13 @@ class App {
 
     std::filesystem::path root_;
     std::filesystem::path settingsFile_;
+    // data_ holds the definitions at the chosen difficulty; the two below are as written in the files.
     GameData data_;
+    GameDefs writtenDefs_;
+    ScenarioDef writtenScenario_;
+    std::string difficulty_ = std::string(kNormalDifficulty);
+    // What settings.txt keeps: the player's own choice, not one forced by a replay or the command line.
+    std::string savedDifficulty_ = std::string(kNormalDifficulty);
     StringTable en_;
     std::string language_ = "zh-Hant";
     float speed_ = 1.f;

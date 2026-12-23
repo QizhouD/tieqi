@@ -35,6 +35,8 @@ bool SaveData::load(const std::filesystem::path &file) {
                 speed = std::stof(value);
             } else if (key == "reduced_motion") {
                 reducedMotion = truthy(value);
+            } else if (key == "difficulty" && !value.empty()) {
+                difficulty = value;
             }
         } catch (const std::exception &) {
         }
@@ -56,7 +58,8 @@ bool SaveData::save(const std::filesystem::path &file) const {
     out << "language=" << language << '\n'
         << "volume=" << volume << '\n'
         << "speed=" << speed << '\n'
-        << "reduced_motion=" << (reducedMotion ? 1 : 0) << '\n';
+        << "reduced_motion=" << (reducedMotion ? 1 : 0) << '\n'
+        << "difficulty=" << difficulty << '\n';
     return static_cast<bool>(out);
 }
 

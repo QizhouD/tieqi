@@ -112,12 +112,17 @@ TEST_CASE("replays carry the game version and older ones still load") {
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "tieqi-replay-version.json";
     saveReplay(path, replay);
     CHECK(loadReplay(path).version == gameVersion());
+    CHECK(loadReplay(path).difficulty == kNormalDifficulty);
+    replay.difficulty = "hard";
+    saveReplay(path, replay);
+    CHECK(loadReplay(path).difficulty == "hard");
 
     {
         std::ofstream out(path);
         out << R"({"schema": 1, "build": "x", "scenario": "byeokjegwan", "seed": 1, "ai": true, "commands": []})";
     }
     CHECK(loadReplay(path).version.empty());
+    CHECK(loadReplay(path).difficulty == kNormalDifficulty);
     {
         std::ofstream out(path);
         out << R"({"schema": 1, "version": 3, "build": "x", "scenario": "byeokjegwan", "seed": 1, "ai": true,

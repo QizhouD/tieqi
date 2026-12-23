@@ -189,3 +189,35 @@ TEST_CASE("slow terrain doctrine baseline: fewer Japanese losses, and waiting is
     // Sitting still until the road opens must cost the player: under a third of the army gets away.
     CHECK(percentile(column(wait, [](const RunResult &result) { return result.savedRate; }), 0.5) < 0.35f);
 }
+
+TEST_CASE("slow difficulty baseline: every grade can be reached, and each level is harder than the last") {
+    const GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    const auto battles = [&](PolicyKind policy, const char *difficulty) {
+        std::vector<RunResult> results;
+        for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+            RunRequest request;
+            request.seed = seed;
+            request.policy = policy;
+            request.difficulty = difficulty;
+            results.push_back(runBattle(data, request));
+            CHECK_FALSE(results.back().timeout);
+        }
+        return results;
+    };
+    const auto count = [](const std::vector<RunResult> &results, const char *grade) {
+        return std::count_if(results.begin(), results.end(),
+                             [&](const RunResult &result) { return result.grade == grade; });
+    };
+    const std::vector<RunResult> easy = battles(PolicyKind::Skirmish, "easy");
+    const std::vector<RunResult> normal = battles(PolicyKind::Skirmish, "normal");
+    const std::vector<RunResult> hard = battles(PolicyKind::Skirmish, "hard");
+    for (const char *grade : {"decisive", "minor", "pyrrhic", "defeat"}) {
+        CAPTURE(grade);
+        CHECK(count(normal, grade) > 0);
+    }
+    CHECK(count(easy, "decisive") > count(normal, "decisive"));
+    CHECK(count(normal, "decisive") > count(hard, "decisive"));
+    CHECK(count(hard, "decisive") > 0);
+    CHECK(countWins(battles(PolicyKind::Scripted, "easy")) > countWins(battles(PolicyKind::Scripted, "normal")));
+    CHECK(countWins(battles(PolicyKind::Scripted, "normal")) > countWins(battles(PolicyKind::Scripted, "hard")));
+}

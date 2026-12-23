@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/defs/Difficulty.h"
 #include "core/defs/UnitType.h"
 #include "core/sim/Battle.h"
 #include "core/sim/Command.h"
@@ -36,6 +37,8 @@ struct Replay {
     std::string scenario;
     std::uint64_t seed = 1;
     bool ai = true;
+    // Replays written before G3 have no difficulty; they were all fought on normal.
+    std::string difficulty = std::string(kNormalDifficulty);
     std::vector<ReplayCommand> commands;
 };
 

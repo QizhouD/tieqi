@@ -23,6 +23,7 @@ English follows the Traditional Chinese text.
 - 鏡頭：WASD 或方向鍵移動，Shift 加速，滾輪縮放，中鍵拖動，Home 看全圖。
 - 按住 Alt：近景時顯示所有部隊的狀態條（兵力、士氣）。
 - 局號：每次開新局都會換一個局號，戰況隨之不同。開局畫面可以換一局，或點號碼自行輸入；戰後可選「再戰」或「同局再戰」。
+- 難度：開局畫面可選簡單、普通、困難。難度改變日軍的士氣和先鋒出擊的時間，評級標準不變。
 - 暫停時也可以下令。開局畫面有騎兵要訣，建議先讀完再開戰。
 
 【設定】
@@ -62,6 +63,7 @@ CONTROLS
 - Camera: WASD or arrow keys to move, Shift for speed, wheel to zoom, middle-drag to pan, Home for the whole map.
 - Hold Alt: in the near view, show the status bars (men, morale) of every unit.
 - Battle number: every new battle gets its own number and plays out differently. On the opening screen you can draw another or click the number to type one; afterwards choose "Fight again" or "Same battle".
+- Difficulty: choose easy, normal, or hard on the opening screen. It changes the Japanese morale and how soon their vanguard attacks; the grades ask for the same.
 - You can give orders while paused. The opening screen explains cavalry essentials; read it before you begin.
 
 SETTINGS

@@ -254,7 +254,14 @@ void writeStateLine(std::ostream &out, const Battle &battle) {
 RunResult runBattle(const GameData &data, const RunRequest &request) {
     BattleOptions options;
     options.aiEnabled = request.ai;
-    Battle battle(data.defs, data.scenario, request.seed, options);
+    GameDefs defs = data.defs;
+    ScenarioDef scenario = data.scenario;
+    if (const DifficultyDef *level = findDifficulty(scenario, request.difficulty)) {
+        applyDifficulty(defs, scenario, DifficultyDef(*level));
+    } else if (request.difficulty != kNormalDifficulty) {
+        throw std::runtime_error("unknown difficulty " + request.difficulty);
+    }
+    Battle battle(defs, scenario, request.seed, options);
     PolicyState state;
     RunResult result;
     std::ofstream events;
@@ -273,6 +280,7 @@ RunResult runBattle(const GameData &data, const RunRequest &request) {
     result.replay.scenario = data.scenario.id;
     result.replay.seed = request.seed;
     result.replay.ai = request.ai;
+    result.replay.difficulty = request.difficulty;
     std::size_t cursor = 0;
     while (battle.tick() < request.maxTicks && !battle.isOver()) {
         if (request.replay) {

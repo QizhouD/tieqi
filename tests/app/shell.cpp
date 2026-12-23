@@ -156,6 +156,7 @@ TEST_CASE("settings round trip") {
     saved.volume = 40.f;
     saved.speed = 2.f;
     saved.reducedMotion = true;
+    saved.difficulty = "hard";
     REQUIRE(saved.save(file));
 
     SaveData loaded;
@@ -164,6 +165,7 @@ TEST_CASE("settings round trip") {
     CHECK(loaded.volume == doctest::Approx(40.f));
     CHECK(loaded.speed == doctest::Approx(2.f));
     CHECK(loaded.reducedMotion);
+    CHECK(loaded.difficulty == "hard");
 
     std::ofstream broken(file, std::ios::trunc);
     broken << "volume=nope\nlanguage=xx\nreduced_motion=true\n";
@@ -173,6 +175,7 @@ TEST_CASE("settings round trip") {
     CHECK(fallback.language == "zh-Hant");
     CHECK(fallback.volume == doctest::Approx(70.f));
     CHECK(fallback.reducedMotion);
+    CHECK(fallback.difficulty == "normal");
     std::filesystem::remove(file);
 }
 
@@ -213,6 +216,15 @@ TEST_CASE("freeze tick is recognized") {
     const LaunchOptions options = parseLaunch(3, argv);
     REQUIRE(options.freezeAt.has_value());
     CHECK(*options.freezeAt == 47);
+}
+
+TEST_CASE("difficulty flag is recognized") {
+    char arg0[] = "tieqi";
+    char flag[] = "--difficulty";
+    char level[] = "hard";
+    char *argv[] = {arg0, flag, level};
+    CHECK(parseLaunch(3, argv).difficulty == "hard");
+    CHECK(parseLaunch(1, argv).difficulty.empty());
 }
 
 TEST_CASE("perf flag is recognized") {
