@@ -224,6 +224,28 @@ TEST_CASE("another enemy company in the way turns the ride back") {
     CHECK(back);
 }
 
+TEST_CASE("riders at the circle are not pinned by samurai coming at them") {
+    Field field({"liaodong_center", "van_yari", "van_samurai"});
+    field.place("liaodong_center", {440.f, 440.f}, kSouth);
+    field.place("van_yari", {440.f, 640.f}, -kSouth);
+    field.place("van_samurai", {440.f, 730.f}, -kSouth);
+    field.choose("liaodong_center", Tactic::Circle);
+    field.attack("liaodong_center", "van_yari");
+    int caught = 0;
+    for (int i = 0; i < 300; ++i) {
+        Unit &samurai = field.unit("van_samurai");
+        samurai.order.type = Order::Type::Attack;
+        samurai.order.target = field.unit("liaodong_center").id;
+        field.unit("van_yari").order = {};
+        field.battle.step();
+        caught += field.unit("liaodong_center").contacts.empty() ? 0 : 1;
+    }
+    // A brush at most: they break away and ride on.
+    CHECK(caught < 10);
+    CHECK(field.unit("liaodong_center").act != RiderAct::None);
+    CHECK(field.unit("liaodong_center").men > 420.f);
+}
+
 TEST_CASE("the forecast knows the riders' plan") {
     Field field({"liaodong_center", "van_yari", "van_samurai"});
     field.place("liaodong_center", {440.f, 420.f}, kSouth);

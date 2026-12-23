@@ -275,6 +275,7 @@ inline constexpr float kCircleReloadSec = 32.f;
 inline constexpr float kCircleShotMen = 0.012f;
 inline constexpr float kCircleShotMorale = 6.f;
 inline constexpr float kCircleClear = 52.f;
+inline constexpr float kCircleHunted = 85.f;
 inline constexpr float kSwingMeters = 115.f;
 inline constexpr float kSwingSlop = 12.f;
 // The riders' behaviour tree (C9).

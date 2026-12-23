@@ -35,9 +35,11 @@ bool Mind::noTarget() {
     return unit_.order.type != Order::Type::Attack || unit_.order.target >= battle_.units_.size() || !alive(target());
 }
 
-// Fighting, or too close at the charge to change the plan.
+// Fighting, or too close at the charge to change the plan. Riders pull up later before spears that have closed ranks.
 bool Mind::committed() {
-    return !unit_.contacts.empty() || (unit_.charging && distance(unit_.pos, target().pos) < kRiderWedgeMeters);
+    const bool spears = battle_.typeOf(target()).pike && !openTo(unit_, target());
+    const float last = spears ? kCircleShotMeters : kRiderWedgeMeters;
+    return !unit_.contacts.empty() || (unit_.charging && distance(unit_.pos, target().pos) < last);
 }
 
 bool Mind::circling() { return unit_.act == RiderAct::Circle; }

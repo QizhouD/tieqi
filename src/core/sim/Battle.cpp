@@ -435,7 +435,8 @@ void Battle::moveUnit(Unit &unit) {
         return;
     }
     if (!unit.contacts.empty() && !unit.breaking) {
-        if (unit.order.type == Order::Type::Move && cavalry) {
+        const bool riding = unit.act == RiderAct::Circle || unit.act == RiderAct::Swing;
+        if (cavalry && (unit.order.type == Order::Type::Move || (riding && unit.order.type == Order::Type::Attack))) {
             unit.breaking = true;
             kill(unit, kBreakawayMen * type.men);
             unit.morale -= kBreakawayMorale;
@@ -561,7 +562,7 @@ void Battle::dressRanks(Unit &unit) {
 }
 
 // Round the target in column at an even distance, guns going off as they are loaded. Another company in the way, or
-// the edge of the map, turns the riders back the way they came; with no way open they halt.
+// the edge of the map, turns the riders back the way they came; with no way open they ride off.
 void Battle::rideRound(Unit &unit, Unit &target) {
     const UnitType &type = typeOf(unit);
     // The aim point lies ahead on the tangent, so that the ride settles on the circle and not inside it.
@@ -572,25 +573,38 @@ void Battle::rideRound(Unit &unit, Unit &target) {
         const float angle = now + way * kCircleStep;
         return target.pos + Vec2{std::cos(angle), std::sin(angle)} * radius;
     };
+    const auto spoiler = [&](Vec2 point) -> const Unit * {
+        for (const Unit &other : units_) {
+            if (other.id == target.id || !fighting(other) || other.side == unit.side) {
+                continue;
+            }
+            const bool hunting = other.order.type == Order::Type::Attack && other.order.target == unit.id;
+            if (length(other.pos - point) < kCircleClear ||
+                length(other.pos - unit.pos) < (hunting ? kCircleHunted : kCircleClear)) {
+                return &other;
+            }
+        }
+        return nullptr;
+    };
     const auto open = [&](Vec2 point) {
         if (point.x < kOrderEdge || point.y < kOrderEdge || point.x > scenario_.map.width - kOrderEdge ||
             point.y > scenario_.map.height - kOrderEdge) {
             return false;
         }
-        for (const Unit &other : units_) {
-            if (other.id != unit.id && other.id != target.id && fighting(other) && other.side != unit.side &&
-                length(other.pos - point) < kCircleClear) {
-                return false;
-            }
-        }
-        return true;
+        return spoiler(point) == nullptr;
     };
     Vec2 goal = spot(unit.turnWay);
     if (!open(goal)) {
-        unit.turnWay = -unit.turnWay;
-        goal = spot(unit.turnWay);
-        if (!open(goal)) {
-            goal = unit.pos;
+        goal = spot(-unit.turnWay);
+        if (open(goal)) {
+            unit.turnWay = -unit.turnWay;
+        } else {
+            // Shut in: ride off, clear of the target and of whoever is coming.
+            const Unit *other = spoiler(goal);
+            const Vec2 away = other == nullptr ? Vec2{} : unit.pos - other->pos;
+            const Vec2 off = away * (1.f / std::max(length(away), 1.f)) + out * (1.f / std::max(length(out), 1.f));
+            goal = {std::clamp(unit.pos.x + off.x * radius, kOrderEdge, scenario_.map.width - kOrderEdge),
+                    std::clamp(unit.pos.y + off.y * radius, kOrderEdge, scenario_.map.height - kOrderEdge)};
         }
     }
     unit.charging = false;

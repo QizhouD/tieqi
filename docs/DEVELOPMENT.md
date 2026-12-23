@@ -680,7 +680,9 @@ Wherever the rules ask for the side a unit is attacked on, they use `facedSide`,
 **Riding round (`rideRound`).** The company rides at 0.7 of its running speed (at least its walk) round the target, on a
 circle of 62 m, or 115 m while swinging out to charge. While circling and within 78 m of the target it fires the three-eyed
 guns every 32 s: `kill(t, 0.012 * t.type.men)` and, if t can fight, `t.morale -= 6`. When the next point of the ride is off
-the map or within 52 m of another enemy company it turns round and rides the other way; with both ways closed it halts.
+the map or within 52 m of another enemy company it turns round and rides the other way. With both ways closed, or with such a
+company within 52 m of the riders themselves (85 m if it is attacking them), it rides off, away from that company and the target,
+until a way is open again. Riders caught while circling or swinging out break away at once, at the usual cost.
 
 ### Three-eyed guns
 
@@ -1268,7 +1270,8 @@ riders             no target | committed | circling > (opening shown > swing out
 ```
 
 `|` separates the children of a select, `>` those of a sequence. The charge and the melee stay the state machines of the rule
-spec: `engaged` and `committed` leave a unit in contact, or within 110 m at the charge, to them.
+spec: `engaged` and `committed` leave a unit in contact, or within 110 m at the charge
+(78 m before spears that have closed ranks, so that riders can still pull up into a circle), to them.
 
 **Spears' ring.** Steady spears of at least 250 men form a ring when a Ming company circles them more than 0.6 rad off their
 front, when two companies able to fight are within 150 m and more than 1.2 rad apart, or when a charge comes at their flank or
