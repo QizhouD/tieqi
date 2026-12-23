@@ -44,6 +44,7 @@ class App {
 
   private:
     void stepSim();
+    void reportPerf(std::vector<float> samples);
     Listener listener() const;
     void drawFrame();
     void handleInput();

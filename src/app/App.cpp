@@ -2,6 +2,7 @@
 
 #include "app/Keys.h"
 #include "app/OpeningView.h"
+#include "app/PerfReport.h"
 #include "app/SaveData.h"
 #include "app/TextStyle.h"
 #include "core/rules/Constants.h"
@@ -15,11 +16,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
+#include <fstream>
 #include <iostream>
-#include <numeric>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace tq {
 namespace {
@@ -605,24 +606,19 @@ void App::applyDev(dev::DevRequests requests) {
 }
 #endif
 
-namespace {
-
-void printPerf(std::vector<float> samples) {
-    if (samples.empty()) {
-        std::cout << "perf mean 0.0 ms p95 0.0 ms max 0.0 ms\n";
-        return;
-    }
-    const double sum = std::accumulate(samples.begin(), samples.end(), 0.0);
-    const double mean = sum / static_cast<double>(samples.size());
-    std::sort(samples.begin(), samples.end());
-    const std::size_t count = samples.size();
-    const auto rank = static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(count)));
-    const std::size_t index = std::min(count - 1, rank == 0 ? 0 : rank - 1);
-    std::cout << std::fixed << std::setprecision(1);
-    std::cout << "perf mean " << mean << " ms p95 " << samples[index] << " ms max " << samples.back() << " ms\n";
+void App::reportPerf(std::vector<float> samples) {
+    PerfSetting setting;
+    setting.version = gameVersion();
+    setting.graphics = window_.graphics();
+    setting.width = window_.pixelSize().x;
+    setting.height = window_.pixelSize().y;
+    setting.scenario = data_.scenario.id;
+    setting.view = startView_ == StartView::Opening ? "opening" : "overview";
+    const std::string report = perfReport(perfStats(std::move(samples)), setting);
+    std::cout << report;
+    // Also beside settings.txt, so a player can send the file.
+    std::ofstream(settingsFile_.parent_path() / "perf.txt") << report;
 }
-
-} // namespace
 
 void App::run() {
     if (perf_) {
@@ -706,7 +702,7 @@ void App::run() {
         window_.endDraw();
         if (perf_ && battle_ && battle_->isOver()) {
             samples.push_back(frameClock.restart().asSeconds() * 1000.f);
-            printPerf(samples);
+            reportPerf(std::move(samples));
             window_.close();
         }
     }
