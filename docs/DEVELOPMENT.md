@@ -1290,7 +1290,8 @@ planAttack   Circle chosen, has three-eyed guns, t can fight, not already chargi
              stands within 140 m of t; otherwise Line
              any other steady front: Wedge if farther than 110 m and recoverSec 0; otherwise Line
 circling     after half a turn, as soon as t is open -> swing out to 115 m
-swinging     t closed up again -> circle again; at 103 m or more with recoverSec 0 -> charge in line
+swinging     t closed up again -> circle again; at 103 m or more with recoverSec 0 -> charge in line, but at free
+             spears only if they could not turn in time: angle off their front - turn * distance / own run >= 0.9 rad
 ```
 
 Plans are made within 260 m of the target.

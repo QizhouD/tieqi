@@ -283,6 +283,7 @@ inline constexpr float kRiderPlanMeters = 260.f;
 inline constexpr float kRiderWedgeMeters = 110.f;
 inline constexpr float kRiderLapMin = 3.1416f;
 inline constexpr float kRiderGunMeters = 140.f;
+inline constexpr float kRiderBlindArc = 0.9f;
 // The spears' ring (C9): threats this near, coming from this far apart or this far off the front.
 inline constexpr float kAiRingMeters = 150.f;
 inline constexpr float kAiRingArc = 1.2f;

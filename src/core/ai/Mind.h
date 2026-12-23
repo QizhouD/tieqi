@@ -58,6 +58,7 @@ class Mind {
 
     const Unit &target() const;
     bool targetOpen() const;
+    bool spearsTurnInTime() const;
 
     Battle &battle_;
     Unit &unit_;

@@ -59,6 +59,19 @@ bool Mind::keepCircling() { return fighting(target()); }
 
 bool Mind::swinging() { return unit_.act == RiderAct::Swing; }
 
+// Free spears would swing round to meet a charge from here before it arrives.
+bool Mind::spearsTurnInTime() const {
+    const Unit &spears = target();
+    const UnitType &type = battle_.typeOf(spears);
+    if (!type.pike || !fighting(spears) || !spears.contacts.empty()) {
+        return false;
+    }
+    const Vec2 out = unit_.pos - spears.pos;
+    const float off = std::fabs(angDiff(std::atan2(out.y, out.x), spears.facing));
+    const float turned = type.turn * distance(unit_.pos, spears.pos) / battle_.typeOf(unit_).run;
+    return off - turned < kRiderBlindArc;
+}
+
 bool Mind::turnIn() {
     if (!targetOpen()) {
         // It has turned to meet them or formed a ring: round again.
@@ -66,7 +79,7 @@ bool Mind::turnIn() {
         unit_.lap = 0.f;
         return true;
     }
-    if (unit_.recoverSec > 0.f || distance(unit_.pos, target().pos) < kSwingMeters - kSwingSlop) {
+    if (unit_.recoverSec > 0.f || distance(unit_.pos, target().pos) < kSwingMeters - kSwingSlop || spearsTurnInTime()) {
         return true;
     }
     unit_.act = RiderAct::Charge;
