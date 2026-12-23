@@ -222,7 +222,7 @@ void App::stepSim() {
     soldiers_.tick(*battle_, events);
     poses_.clear();
     soldiers_.layout(*battle_, 1.f, poses_);
-    combatFx_.onTick(soldiers_, poses_);
+    combatFx_.onTick(soldiers_, poses_, data_.scenario.map);
     noteEvents(orders_, *battle_, events);
     hud_.note(*battle_, active(), events);
     effects_.onEvents(*battle_, active(), events, reducedMotion_, nearBlend(camera_.zoom()), assaultPoint());

@@ -125,9 +125,7 @@ float unitLooseness(const Battle &battle, const Unit &unit, const SoldierTuning 
     if (unit.charging) {
         loose = std::max(loose, 0.2f);
     }
-    if (battle.terrainAt(unit.pos) == Terrain::Paddy) {
-        loose += tuning.paddyLoose;
-    }
+    loose += tuning.paddyLoose * battle.groundOf(unit).paddy;
     return std::clamp(loose, 0.f, 1.f);
 }
 
