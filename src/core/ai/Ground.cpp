@@ -471,6 +471,12 @@ bool Mind::counter() {
         if (distance(home, target.pos) > leash * (current ? kAiLeashKeep : 1.f)) {
             continue;
         }
+        // Men on foot do not run after horse riding round them; they only lunge at it as it comes past.
+        const bool riding = target.act == RiderAct::Circle || target.act == RiderAct::Swing;
+        if (riding && target.contacts.empty() && fighting(target) &&
+            distance(unit_.pos, target.pos) >= kAiLungeMeters) {
+            continue;
+        }
         const bool sally =
             type.ai == AiRole::Shock && unit_.state == UnitState::Steady &&
             (current || (unit_.recoverSec <= 0.f && battle_.outnumbers(unit_, target, ming_, japanese_)));

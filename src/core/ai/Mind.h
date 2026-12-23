@@ -57,6 +57,7 @@ class Mind {
     friend bool run(const Node &node, Mind &mind);
 
     const Unit &target() const;
+    bool targetOpen() const;
 
     Battle &battle_;
     Unit &unit_;

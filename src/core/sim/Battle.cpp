@@ -553,7 +553,7 @@ void Battle::dressRanks(Unit &unit) {
         keep = keep && (unit.act == RiderAct::Circle || unit.act == RiderAct::Swing);
         break;
     case Formation::Ring:
-        keep = keep && unit.order.type == Order::Type::Hold;
+        keep = unit.state == UnitState::Steady && unit.order.type == Order::Type::Hold;
         break;
     }
     if (!keep) {

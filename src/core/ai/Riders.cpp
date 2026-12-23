@@ -21,9 +21,10 @@ float distance(Vec2 from, Vec2 to) {
     return std::sqrt(dot(delta, delta));
 }
 
-// Nothing holds a charge off: the target is shaken, busy with someone else, or turned away.
-bool openTo(const Unit &rider, const Unit &target) {
-    return !fighting(target) || target.state == UnitState::Wavering || !target.contacts.empty() ||
+// Nothing holds a charge off: the target is shaken, busy with someone else, or turned away. Spears stop horse in front
+// of them even when they are shaken.
+bool openTo(const Unit &rider, const Unit &target, bool spears) {
+    return !fighting(target) || (target.state == UnitState::Wavering && !spears) || !target.contacts.empty() ||
            facedSide(target, rider.pos) != ContactSide::Front;
 }
 
@@ -31,21 +32,22 @@ bool openTo(const Unit &rider, const Unit &target) {
 
 const Unit &Mind::target() const { return battle_.units_[unit_.order.target]; }
 
+bool Mind::targetOpen() const { return openTo(unit_, target(), battle_.typeOf(target()).pike); }
+
 bool Mind::noTarget() {
     return unit_.order.type != Order::Type::Attack || unit_.order.target >= battle_.units_.size() || !alive(target());
 }
 
 // Fighting, or too close at the charge to change the plan. Riders pull up later before spears that have closed ranks.
 bool Mind::committed() {
-    const bool spears = battle_.typeOf(target()).pike && !openTo(unit_, target());
-    const float last = spears ? kCircleShotMeters : kRiderWedgeMeters;
+    const float last = battle_.typeOf(target()).pike && !targetOpen() ? kCircleShotMeters : kRiderWedgeMeters;
     return !unit_.contacts.empty() || (unit_.charging && distance(unit_.pos, target().pos) < last);
 }
 
 bool Mind::circling() { return unit_.act == RiderAct::Circle; }
 
 // Half way round at least, so that every ride shoots, and then as soon as something gives.
-bool Mind::openingShown() { return !fighting(target()) || (unit_.lap >= kRiderLapMin && openTo(unit_, target())); }
+bool Mind::openingShown() { return !fighting(target()) || (unit_.lap >= kRiderLapMin && targetOpen()); }
 
 // Wider out there is room to get up to speed.
 bool Mind::swingOut() {
@@ -58,7 +60,7 @@ bool Mind::keepCircling() { return fighting(target()); }
 bool Mind::swinging() { return unit_.act == RiderAct::Swing; }
 
 bool Mind::turnIn() {
-    if (!openTo(unit_, target())) {
+    if (!targetOpen()) {
         // It has turned to meet them or formed a ring: round again.
         unit_.act = RiderAct::Circle;
         unit_.lap = 0.f;
@@ -111,7 +113,7 @@ Tactic Battle::planAttack(UnitId attackerId, UnitId targetId) const {
         return Tactic::Line;
     }
     const float gap = distance(rider.pos, target.pos);
-    const bool open = openTo(rider, target);
+    const bool open = openTo(rider, target, typeOf(target).pike);
     const bool canShoot = type.threeEyedGun && fighting(target);
     if (rider.tactic == Tactic::Circle && canShoot && !(rider.act == RiderAct::Charge && open)) {
         return Tactic::Circle;

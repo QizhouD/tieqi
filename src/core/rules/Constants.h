@@ -297,6 +297,7 @@ inline constexpr float kAiLeashShock = 150.f;
 inline constexpr float kAiLeashPress = 220.f;
 inline constexpr float kAiLeashKeep = 1.25f;
 inline constexpr float kAiCloseMeters = 85.f;
+inline constexpr float kAiLungeMeters = 70.f;
 inline constexpr float kAiFallSafe = 200.f;
 inline constexpr float kAiFallSlack = 5.f;
 inline constexpr float kAiFallMeters = 90.f;

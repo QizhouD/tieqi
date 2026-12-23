@@ -672,7 +672,7 @@ takeFormation(u, f)   resets the unit's size, multiplies it, and starts the time
   Column  0.4 x frontage, 2.2 x depth, 8 s      for riding round a target
   Ring    0.7 x frontage, depth = frontage, 16 s    no flank or rear (facedSide is Front everywhere), melee x0.8, losses to guns x1.35
 back to Line: a break or a split; out of contact, a wedge without an attack order or while re-forming, a column that no longer
-rides round, a ring that gets an order other than Hold
+rides round, a ring that wavers or gets an order other than Hold
 ```
 
 Wherever the rules ask for the side a unit is attacked on, they use `facedSide`, which is `sideOf` except for a formed ring.
@@ -1282,7 +1282,7 @@ given. The rider's `tactic` is the player's choice (key T); `Auto` lets the comp
 that the prototype baseline on `pursue` is untouched.
 
 ```text
-open(t)      t cannot fight, is Wavering, is in contact, or is not facing the rider (facedSide)
+open(t)      t cannot fight, is Wavering without pikes, is in contact, or is not facing the rider (facedSide)
 planAttack   Circle chosen, has three-eyed guns, t can fight, not already charging an open target -> Circle
              Wedge chosen, farther than 110 m, recoverSec 0                                       -> Wedge
              Line chosen, `pursue`, or t open                                                      -> Line
@@ -1313,6 +1313,7 @@ holdGround(u)                                    first match wins; the action is
   3 fall back   u Wavering, morale < cap - 5, no Ming unit able to fight within 200 -> Move 90 m away from the nearest one
   4 counter     not for gunners. The best scoreTarget among the open targets within the leash of u's post -> Attack
                 leash: spears 90, samurai and the vanguard general 150, or 220 from phase 2; x1.25 for the current target
+                circling horse that is out of contact is a target only within 70 m: foot lunges at it, but does not run after it (C9)
                 open: cannot fight, Wavering, recoverSec > 0, in contact, closer than 85, or a samurai sally
                 sally: u is steady samurai with recoverSec 0 and has local superiority; kept once begun
   5 lead        the vanguard general stands 50 m behind the rearmost steady company of his line
@@ -1841,7 +1842,7 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 | scripted | pursue | 0 / 25 / 23 / 52 | 2283 | 0.25 | 1659 | 1116 |
 | scripted | terrain | 0 / 52 / 23 / 25 | 2598 | 0.40 | 1907 | 805 |
 | raid | pursue | 0 / 33 / 59 / 8 | 1075 | 0.30 | 1362 | 1508 |
-| raid | terrain | 0 / 42 / 53 / 5 | 1078 | 0.32 | 1441 | 1167 |
+| raid | terrain | 0 / 43 / 53 / 4 | 1076 | 0.32 | 1428 | 1170 |
 | wait | pursue | 0 / 3 / 8 / 89 | 1615 | 0.00 | 964 | 422 |
 | wait | terrain | 0 / 0 / 100 / 0 | 1800 | 0.26 | 1164 | 277 |
 
