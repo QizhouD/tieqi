@@ -175,7 +175,7 @@ TEST_CASE("byeokjegwan data matches the scenario file") {
     CHECK(scenario.ai.vanguardHoldSec == doctest::Approx(360.f));
     CHECK(scenario.ai.vanguardTriggerDist == doctest::Approx(200.f));
     CHECK(scenario.result.decisiveRate == doctest::Approx(0.6f));
-    CHECK(scenario.result.decisiveEnemyBroken == 6);
+    CHECK(scenario.result.decisiveEnemyBroken == 5);
     CHECK(scenario.result.minorRate == doctest::Approx(0.35f));
 
     CHECK(data.config.timeScale == doctest::Approx(4.f));
@@ -233,6 +233,10 @@ TEST_CASE("unit files report each validation rule") {
     expect(unitsError("men.json"), "men.json:/units/jiading/men: must be greater than 0 (got 0)");
     expect(unitsError("walk.json"), "walk.json:/units/jiading/walk: must be greater than 0 (got 0)");
     expect(unitsError("run.json"), "run.json:/units/jiading/run: must be 0 or at least walk (got 1)");
+    expect(unitsError("ammo_missing.json"), "ammo_missing.json:/units/jiading/ammo: missing field ammo");
+    expect(unitsError("ammo_zero.json"), "ammo_zero.json:/units/jiading/ammo: must be greater than 0 (got 0)");
+    expect(unitsError("ammo_no_gun.json"),
+           "ammo_no_gun.json:/units/jiading/ammo: only a unit with three_eyed_gun can have ammo");
     expect(unitsError("turn.json"), "turn.json:/units/jiading/turn: must be greater than 0 (got 0)");
     expect(unitsError("impact.json"), "impact.json:/units/jiading/impact: must be greater than or equal to 0 (got -1)");
     expect(unitsError("melee.json"), "melee.json:/units/jiading/melee: must be greater than 0 (got 0)");

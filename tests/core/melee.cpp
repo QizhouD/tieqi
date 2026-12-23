@@ -67,8 +67,9 @@ void parkExcept(Battle &battle, std::initializer_list<UnitId> keep) {
 
 } // namespace
 
-TEST_CASE("melee ratios M1 through M8") {
-    const GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+TEST_CASE("melee ratios M1 through M8, on level ground") {
+    GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    data.scenario.map.hills.clear();
     Battle battle(data.defs, data.scenario, 1);
     Unit &jiading = testing::BattleAccess::unit(battle, 1);
     Unit &liaodong = testing::BattleAccess::unit(battle, 3);

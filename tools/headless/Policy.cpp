@@ -1,5 +1,7 @@
 #include "Policy.h"
 
+#include "core/rules/Combat.h"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -74,6 +76,7 @@ void withdrawAll(Battle &battle, PolicyState &state, std::vector<ReplayCommand> 
 
 constexpr std::uint32_t kRaidEveryTicks = 10;
 constexpr float kRaidBackMeters = 230.f;
+constexpr float kRaidFreshStamina = 45.f;
 
 // Every fit horse company goes for the nearest arquebusiers or shaken unit; a blown one rides back north.
 void raid(Battle &battle, std::vector<ReplayCommand> &recorded) {
@@ -81,7 +84,7 @@ void raid(Battle &battle, std::vector<ReplayCommand> &recorded) {
         if (unit.side != Side::Ming || !fighting(unit) || battle.typeOf(unit).general || unit.breaking) {
             continue;
         }
-        if (unit.recoverSec > 0.f || unit.state == UnitState::Wavering) {
+        if (!readyToCharge(unit) || unit.state == UnitState::Wavering) {
             if (unit.order.type != Order::Type::Move) {
                 const Vec2 back{unit.pos.x, std::max(120.f, unit.pos.y - kRaidBackMeters)};
                 record(battle, recorded, order(Command::Type::Move, sceneOf(battle, unit.id), back, std::nullopt),
@@ -89,7 +92,7 @@ void raid(Battle &battle, std::vector<ReplayCommand> &recorded) {
             }
             continue;
         }
-        if (unit.order.type == Order::Type::Attack || !unit.contacts.empty()) {
+        if (unit.order.type == Order::Type::Attack || !unit.contacts.empty() || unit.stamina < kRaidFreshStamina) {
             continue;
         }
         const Unit *best = nullptr;
@@ -120,12 +123,13 @@ void raid(Battle &battle, std::vector<ReplayCommand> &recorded) {
 }
 
 constexpr std::uint32_t kSkirmishEveryTicks = 3;
-constexpr std::uint32_t kSkirmishLeaveTicks = 135;
-constexpr float kSkirmishBackMeters = 126.f;
-constexpr float kSkirmishFreshMorale = 53.f;
-constexpr float kSkirmishFreshMen = 246.f;
-constexpr float kSkirmishGeneralFlees = 130.f;
-constexpr float kSkirmishGeneralSteps = 200.f;
+constexpr std::uint32_t kSkirmishLeaveTicks = 700;
+constexpr float kSkirmishBackMeters = 260.f;
+constexpr float kSkirmishFreshMorale = 51.f;
+constexpr float kSkirmishFreshMen = 241.f;
+constexpr float kSkirmishFreshStamina = 23.f;
+constexpr float kSkirmishGeneralFlees = 190.f;
+constexpr float kSkirmishGeneralSteps = 120.f;
 constexpr Vec2 kSkirmishExit{440.f, 15.f};
 
 float nearestJapanese(const Battle &battle, const Unit &unit) {
@@ -142,10 +146,9 @@ float nearestJapanese(const Battle &battle, const Unit &unit) {
 float skirmishScore(const Battle &battle, const Unit &unit, const Unit &target, bool taken) {
     const UnitType &type = battle.typeOf(target);
     float score = distance(target.pos, unit.pos) + 60.f;
-    score *= type.pike ? 4.7f : 1.f;
-    score *= target.state == UnitState::Wavering ? 0.3f : 1.f;
-    score *= type.range > 0.f ? 1.3f : 1.f;
-    score *= taken ? 1.4f : 1.f;
+    score *= type.pike ? 5.75f : 1.f;
+    score *= target.state == UnitState::Wavering ? 0.86f : 1.f;
+    score *= taken ? 2.2f : 1.f;
     int supports = 0;
     for (const Unit &other : battle.units()) {
         if (other.id != target.id && other.side == Side::Jp && fighting(other) &&
@@ -153,11 +156,11 @@ float skirmishScore(const Battle &battle, const Unit &unit, const Unit &target, 
             supports += 1;
         }
     }
-    score *= 1.f + 0.1f * static_cast<float>(supports);
-    return target.recoverSec > 0.f || target.reloadSec > 20.f ? score * 0.7f : score;
+    score *= 1.f + 0.09f * static_cast<float>(supports);
+    return target.recoverSec > 0.f || target.reloadSec > 20.f ? score * 0.73f : score;
 }
 
-// A careful player: wedge charges at the weakest target, tired companies rest behind the line, everyone leaves soon
+// A careful player: charges in line at the weakest target, tired companies rest behind the line, everyone leaves soon
 // after the way out opens, and the general goes last. Shows what the grades ask for.
 void skirmish(Battle &battle, PolicyState &state, std::vector<ReplayCommand> &recorded) {
     if (battle.tick() == 0) {
@@ -165,7 +168,7 @@ void skirmish(Battle &battle, PolicyState &state, std::vector<ReplayCommand> &re
             if (unit.side == Side::Ming) {
                 ReplayCommand command =
                     order(Command::Type::Tactic, sceneOf(battle, unit.id), std::nullopt, std::nullopt);
-                command.tactic = Tactic::Wedge;
+                command.tactic = Tactic::Line;
                 record(battle, recorded, std::move(command), {unit.id}, kNoUnit);
             }
         }
@@ -211,7 +214,8 @@ void skirmish(Battle &battle, PolicyState &state, std::vector<ReplayCommand> &re
             move(kSkirmishExit);
             continue;
         }
-        if (unit.recoverSec > 0.f || unit.state == UnitState::Wavering || unit.morale < kSkirmishFreshMorale ||
+        const bool tired = unit.order.type != Order::Type::Attack && unit.stamina < kSkirmishFreshStamina;
+        if (!readyToCharge(unit) || tired || unit.state == UnitState::Wavering || unit.morale < kSkirmishFreshMorale ||
             unit.men < kSkirmishFreshMen) {
             if (gap < kSkirmishBackMeters) {
                 move({unit.pos.x * 0.8f + 88.f, std::max(110.f, unit.pos.y - kSkirmishBackMeters)});

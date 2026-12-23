@@ -69,11 +69,17 @@ bool advancing(const Unit &unit) { return unit.order.type == Order::Type::Move &
 
 float groundCover(const MapDef &map, Vec2 point, float toward, bool guns) {
     const Terrain own = terrainAt(map, point);
+    const float height = heightAt(map, point);
     const auto charge = [&](float angle) {
-        const Terrain rider = terrainAt(map, point + heading(angle) * kAiPostReach);
-        float factor = own == Terrain::Paddy || rider == Terrain::Paddy ? kChargePaddy : 1.f;
-        if (own == Terrain::Hill && rider != Terrain::Hill) {
-            factor *= kChargeUphill;
+        const Vec2 from = point + heading(angle) * kAiPostReach;
+        // Mud takes the horses' pace as well as the shock.
+        const bool wet = own == Terrain::Paddy || terrainAt(map, from) == Terrain::Paddy;
+        const float over = above(heightAt(map, from), height);
+        float factor = wet ? kChargePaddy * kTerrainPaddyCavalry : 1.f;
+        if (over < 0.f) {
+            factor *= 1.f + (1.f - kChargeUphill * kTerrainHillCavalry) * over;
+        } else {
+            factor *= 1.f + (kChargeDownhill - 1.f) * over;
         }
         return 1.f - factor;
     };
@@ -311,7 +317,7 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
             focus = &rider;
             gap = reach;
         }
-        threatened = threatened || (rider.recoverSec <= 0.f && reach < kAiThreatMeters);
+        threatened = threatened || (readyToCharge(rider) && reach < kAiThreatMeters);
     }
     if (!unit.post) {
         unit.post = choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese).value_or(unit.pos);
@@ -480,9 +486,8 @@ bool Mind::counter() {
         const bool sally =
             type.ai == AiRole::Shock && unit_.state == UnitState::Steady &&
             (current || (unit_.recoverSec <= 0.f && battle_.outnumbers(unit_, target, ming_, japanese_)));
-        const bool open = sally || !fighting(target) || target.state == UnitState::Wavering ||
-                          target.recoverSec > 0.f || !target.contacts.empty() ||
-                          distance(unit_.pos, target.pos) < kAiCloseMeters;
+        const bool open = sally || !fighting(target) || target.state == UnitState::Wavering || !readyToCharge(target) ||
+                          !target.contacts.empty() || distance(unit_.pos, target.pos) < kAiCloseMeters;
         if (!open) {
             continue;
         }

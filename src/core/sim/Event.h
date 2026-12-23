@@ -31,7 +31,11 @@ struct Event {
         PhaseChanged,
         Reinforcement,
         GrandAssault,
-        BattleEnded
+        BattleEnded,
+        // The last volley of the three-eyed guns has been fired.
+        OutOfShot,
+        // The horses are exhausted and cannot charge until they have rested.
+        Blown
     } type = Type::Impact;
     std::uint32_t tick = 0;
     UnitId a = kNoUnit;

@@ -195,7 +195,8 @@ int main(int argc, char **argv) {
         }
         std::ostringstream csv;
         csv << "seed,policy,end_tick,end_kind,grade,saved_rate,warn_tick,phase2_tick,phase3_tick,reinforce_tick,"
-               "ming_lost,jp_lost,ming_broken,jp_broken,impacts,best_impact,events\n";
+               "ming_lost,jp_lost,ming_broken,jp_broken,impacts,best_impact,events,ming_impacts,volleys,out_of_shot,"
+               "blown\n";
         const char *policy = tq::policyName(args.policy);
         for (int i = 0; i < args.runs; ++i) {
             const tq::RunResult &result = results[static_cast<std::size_t>(i)];
@@ -204,7 +205,8 @@ int main(int argc, char **argv) {
                 << ',' << field(result.phase2Tick) << ',' << field(result.phase3Tick) << ','
                 << field(result.reinforceTick) << ',' << result.mingLost << ',' << result.jpLost << ','
                 << result.mingBroken << ',' << result.jpBroken << ',' << result.impacts << ',' << result.bestImpact
-                << ',' << result.events << '\n';
+                << ',' << result.events << ',' << result.mingImpacts << ',' << result.volleys << ',' << result.outOfShot
+                << ',' << result.blown << '\n';
         }
         if (args.out) {
             std::ofstream out(*args.out, std::ios::binary);

@@ -9,8 +9,16 @@ inline constexpr float kTerrainPaddyCavalry = 0.6f;
 inline constexpr float kTerrainPaddyInfantry = 0.7f;
 inline constexpr float kTerrainHillCavalry = 0.8f;
 inline constexpr float kTerrainHillInfantry = 0.85f;
+// Going straight down a hill there is no loss of pace.
+inline constexpr float kTerrainDownhill = 1.f;
 inline constexpr float kTerrainRoad = 1.1f;
 inline constexpr float kTerrainOpen = 1.f;
+// A hill rises evenly from its edge to its middle, one metre of height for each metre toward the middle along the
+// short axis. Height is a measure for the rules, not a survey: this much difference counts as fully above or below.
+inline constexpr float kHeightFull = 24.f;
+inline constexpr float kSlopeProbe = 12.f;
+// Ground is sampled at nine points, this far out from the centre as a share of the half depth and half frontage.
+inline constexpr float kGroundSampleReach = 0.9f;
 
 // A group's spawn may lie outside the map, but not farther than this.
 inline constexpr float kSpawnOutsideMeters = 90.f;
@@ -35,18 +43,21 @@ inline constexpr float kHoldEnemyTurn = 0.6f;
 inline constexpr float kChargeTurn = 0.7f;
 inline constexpr float kRoutTurn = 1.6f;
 
-inline constexpr float kCavalryAccel = 0.9375f;
+// Horse gathers way quickly up to its walking pace, then more and more slowly up to a full gallop.
+inline constexpr float kCavalryAccel = 1.f;
+inline constexpr float kGallopAccel = 0.55f;
+inline constexpr float kGallopAccelLast = 0.4f;
 inline constexpr float kInfantryChargeAccel = 0.46875f;
 inline constexpr float kInfantryWalkAccel = 0.390625f;
 inline constexpr float kSpeedBrake = 0.9375f;
-
-inline constexpr float kCavalryAlignNear = 0.6f;
-inline constexpr float kCavalryAlignFar = 1.4f;
-inline constexpr float kCavalryAlignMid = 0.65f;
+inline constexpr float kHorseBrake = 1.4f;
+// Mud and a sharp turn take the pace out of a company faster than its riders would.
+inline constexpr float kDragBrake = 2.2f;
+inline constexpr float kUphillAccel = 0.6f;
+inline constexpr float kDownhillAccel = 1.25f;
+// How much of its pace a company keeps while its heading is off by an angle: 1 straight ahead, falling smoothly to the
+// value here at a right angle and beyond.
 inline constexpr float kCavalryAlignSlow = 0.3f;
-inline constexpr float kInfantryAlignNear = 0.5f;
-inline constexpr float kInfantryAlignFar = 1.2f;
-inline constexpr float kInfantryAlignMid = 0.45f;
 inline constexpr float kInfantryAlignSlow = 0.12f;
 
 inline constexpr float kRoutCavalry = 5.f;
@@ -79,7 +90,7 @@ inline constexpr float kSeparateRoutOther = 0.2f;
 inline constexpr float kSeparateMover = 0.85f;
 inline constexpr float kSeparateHolder = 0.15f;
 inline constexpr float kSeparateEven = 0.5f;
-inline constexpr float kFastEnoughSpeed = 0.7f;
+inline constexpr float kFastEnoughSpeed = 0.55f;
 inline constexpr float kFastEnoughDist = 35.f;
 inline constexpr float kDeployDoneY = 60.f;
 
@@ -91,8 +102,9 @@ inline constexpr float kChargeReloadSec = 2.4f;
 inline constexpr float kChargeReloadMul = 1.25f;
 inline constexpr float kChargeUnformedSec = 9.6f;
 inline constexpr float kChargeUnformedMul = 1.2f;
-inline constexpr float kChargePaddy = 0.5f;
-inline constexpr float kChargeUphill = 0.8f;
+inline constexpr float kChargePaddy = 0.8f;
+inline constexpr float kChargeUphill = 0.9f;
+inline constexpr float kChargeDownhill = 1.18f;
 inline constexpr float kChargePike = 0.35f;
 inline constexpr float kChargeMomentumStep = 0.1f;
 inline constexpr float kChargeOwnWaver = 0.8f;
@@ -102,6 +114,9 @@ inline constexpr float kChargeSpeedFloor = 0.5f;
 inline constexpr float kModSpeed = 0.95f;
 inline constexpr float kModStrength = 0.95f;
 inline constexpr float kModDefense = 0.01f;
+inline constexpr float kModHeightLow = 0.99f;
+inline constexpr float kModHeightHigh = 1.01f;
+inline constexpr int kPreviewTicks = 600;
 
 inline constexpr float kImpactBreak = 1.9f;
 inline constexpr float kImpactPushMax = 26.f;
@@ -125,6 +140,8 @@ inline constexpr float kBreakTripleMen = 330.f;
 inline constexpr float kThreeEyedMeters = 62.f;
 inline constexpr float kThreeEyedMen = 0.015f;
 inline constexpr float kThreeEyedMorale = 8.f;
+// Reloading three barrels on horseback, whether they were fired at the charge or riding round.
+inline constexpr float kThreeEyedReloadSec = 32.f;
 
 inline constexpr float kPreviewFavored = 1.2f;
 inline constexpr float kPreviewEven = 0.8f;
@@ -140,6 +157,7 @@ inline constexpr float kMeleeWaver = 0.8f;
 inline constexpr float kMeleeMomentum = 0.1f;
 inline constexpr float kMeleeRecover = 0.85f;
 inline constexpr float kMeleePaddy = 0.75f;
+inline constexpr float kMeleeAbove = 1.12f;
 inline constexpr float kMeleeGrindSec = 48.f;
 inline constexpr float kMeleeGrind = 0.85f;
 inline constexpr float kPikeVsCavalry = 1.3f;
@@ -193,6 +211,10 @@ inline constexpr float kShotReloadJitter = 6.4f;
 inline constexpr float kShotMorale = 7.f;
 inline constexpr float kShotMoraleScale = 9.f;
 inline constexpr float kShotSlow = 0.8f;
+inline constexpr float kShotAbove = 1.12f;
+// Damp powder and wet matches: loading, and getting ready to charge again, go at these rates in a paddy.
+inline constexpr float kWetReload = 0.8f;
+inline constexpr float kWetRecover = 0.5f;
 inline constexpr float kPreviewMeleeFavored = 1.4f;
 inline constexpr float kFragMenFloor = 0.12f;
 inline constexpr float kFragFrontMin = 22.f;
@@ -266,6 +288,32 @@ inline constexpr float kWedgeGuns = 0.5f;
 inline constexpr float kWedgeRecover = 1.25f;
 inline constexpr float kRingMelee = 0.8f;
 inline constexpr float kRingShot = 1.35f;
+// Stamina of horse, 0 to 100. Rates are per second. Galloping counts from the walking pace to the full run.
+inline constexpr float kStaminaMax = 100.f;
+inline constexpr float kStaminaWinded = 70.f;
+inline constexpr float kStaminaTired = 45.f;
+inline constexpr float kStaminaExhausted = 20.f;
+// An exhausted company has to get back to this before it can charge again.
+inline constexpr float kStaminaReady = 40.f;
+inline constexpr float kStaminaGallop = 1.f;
+inline constexpr float kStaminaMud = 0.3f;
+inline constexpr float kStaminaClimb = 0.25f;
+inline constexpr float kStaminaMelee = 0.25f;
+inline constexpr float kStaminaImpact = 8.f;
+inline constexpr float kStaminaBreakaway = 6.f;
+inline constexpr float kStaminaRest = 0.3f;
+inline constexpr float kStaminaWalk = 0.12f;
+inline constexpr float kStaminaRoad = 1.6f;
+inline constexpr float kStaminaRestMud = 0.f;
+inline constexpr float kWindedRun = 0.97f;
+inline constexpr float kTiredRun = 0.92f;
+inline constexpr float kExhaustedRun = 0.8f;
+inline constexpr float kWindedCharge = 0.95f;
+inline constexpr float kTiredCharge = 0.88f;
+inline constexpr float kExhaustedCharge = 0.75f;
+inline constexpr float kWindedMelee = 0.97f;
+inline constexpr float kTiredMelee = 0.9f;
+inline constexpr float kExhaustedMelee = 0.8f;
 // Riding round a target and shooting (C9).
 inline constexpr float kCircleMeters = 62.f;
 inline constexpr float kCircleStep = 0.5f;
@@ -273,13 +321,14 @@ inline constexpr float kCircleSpeed = 0.6f;
 inline constexpr float kCircleAccel = 0.3f;
 inline constexpr float kCircleWheel = 1.2f;
 inline constexpr float kCircleShotMeters = 78.f;
-inline constexpr float kCircleReloadSec = 32.f;
 inline constexpr float kCircleShotMen = 0.012f;
 inline constexpr float kCircleShotMorale = 6.f;
 inline constexpr float kCircleClear = 52.f;
 inline constexpr float kCircleHunted = 85.f;
 inline constexpr float kSwingMeters = 115.f;
 inline constexpr float kSwingSlop = 12.f;
+// Out of shot with no opening, the riders draw off this far from the target and wait for orders.
+inline constexpr float kDrawOffMeters = 150.f;
 // The riders' behaviour tree (C9).
 inline constexpr float kRiderPlanMeters = 260.f;
 inline constexpr float kRiderWedgeMeters = 110.f;

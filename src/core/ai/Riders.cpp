@@ -7,6 +7,7 @@
 #include "core/rules/Combat.h"
 #include "core/sim/Battle.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace tq {
@@ -55,7 +56,28 @@ bool Mind::swingOut() {
     return true;
 }
 
-bool Mind::keepCircling() { return fighting(target()); }
+// Without a shot left there is nothing to ride round for: draw off out of reach instead of riding into the spears.
+bool Mind::keepCircling() {
+    if (!fighting(target())) {
+        return false;
+    }
+    if (unit_.ammo <= 0 && unit_.lap >= kRiderLapMin) {
+        drawOff();
+    }
+    return true;
+}
+
+void Mind::drawOff() {
+    const Vec2 out = unit_.pos - target().pos;
+    const float gap = std::max(distance(target().pos, unit_.pos), 1.f);
+    const MapDef &map = battle_.scenario_.map;
+    const Vec2 point = target().pos + out * (kDrawOffMeters / gap);
+    unit_.order = {};
+    unit_.order.type = Order::Type::Move;
+    unit_.order.point = {std::clamp(point.x, kOrderEdge, map.width - kOrderEdge),
+                         std::clamp(point.y, kOrderEdge, map.height - kOrderEdge)};
+    unit_.act = RiderAct::None;
+}
 
 bool Mind::swinging() { return unit_.act == RiderAct::Swing; }
 
@@ -79,7 +101,7 @@ bool Mind::turnIn() {
         unit_.lap = 0.f;
         return true;
     }
-    if (unit_.recoverSec > 0.f || distance(unit_.pos, target().pos) < kSwingMeters - kSwingSlop || spearsTurnInTime()) {
+    if (!readyToCharge(unit_) || distance(unit_.pos, target().pos) < kSwingMeters - kSwingSlop || spearsTurnInTime()) {
         return true;
     }
     unit_.act = RiderAct::Charge;
@@ -127,11 +149,11 @@ Tactic Battle::planAttack(UnitId attackerId, UnitId targetId) const {
     }
     const float gap = distance(rider.pos, target.pos);
     const bool open = openTo(rider, target, typeOf(target).pike);
-    const bool canShoot = type.threeEyedGun && fighting(target);
+    const bool canShoot = type.threeEyedGun && rider.ammo > 0 && fighting(target);
     if (rider.tactic == Tactic::Circle && canShoot && !(rider.act == RiderAct::Charge && open)) {
         return Tactic::Circle;
     }
-    if (rider.tactic == Tactic::Wedge && gap > kRiderWedgeMeters && rider.recoverSec <= 0.f) {
+    if (rider.tactic == Tactic::Wedge && gap > kRiderWedgeMeters && readyToCharge(rider)) {
         return Tactic::Wedge;
     }
     if (rider.tactic != Tactic::Auto || scenario_.ai.doctrine != AiDoctrine::Terrain || !options_.aiEnabled || open) {
@@ -150,7 +172,7 @@ Tactic Battle::planAttack(UnitId attackerId, UnitId targetId) const {
         }
         return Tactic::Circle;
     }
-    return gap > kRiderWedgeMeters && rider.recoverSec <= 0.f ? Tactic::Wedge : Tactic::Line;
+    return gap > kRiderWedgeMeters && readyToCharge(rider) ? Tactic::Wedge : Tactic::Line;
 }
 
 void Battle::ridersThink() {

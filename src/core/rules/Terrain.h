@@ -74,4 +74,68 @@ inline float terrainSpeed(UnitClass unitClass, Terrain terrain) {
     return kTerrainOpen;
 }
 
+// Height above the plain, for the rules: 0 at a hill's edge, rising evenly to the middle.
+inline float heightAt(const MapDef &map, Vec2 point) {
+    float height = 0.f;
+    for (const Ellipse &hill : map.hills) {
+        if (contains(hill, point)) {
+            const float alongX = (point.x - hill.cx) / hill.rx;
+            const float alongY = (point.y - hill.cy) / hill.ry;
+            const float out = std::sqrt(alongX * alongX + alongY * alongY);
+            height = std::max(height, (1.f - out) * std::min(hill.rx, hill.ry));
+        }
+    }
+    return height;
+}
+
+// 1 fully above, -1 fully below, 0 level.
+inline float above(float mine, float theirs) { return std::clamp((mine - theirs) / kHeightFull, -1.f, 1.f); }
+
+// The ground under a whole company, not just its middle. paddy and hill are the shares of the company on them. A road
+// is a matter of the middle alone: it is narrower than any front, and companies string out along it.
+struct Ground {
+    float paddy = 0.f;
+    float hill = 0.f;
+    bool road = false;
+    float height = 0.f;
+};
+
+inline Ground groundAt(const MapDef &map, Vec2 pos, float facing, float depth, float frontage) {
+    const Vec2 ahead = Vec2{std::cos(facing), std::sin(facing)} * (depth * 0.5f * kGroundSampleReach);
+    const Vec2 side = Vec2{-std::sin(facing), std::cos(facing)} * (frontage * 0.5f * kGroundSampleReach);
+    int paddy = 0;
+    int hill = 0;
+    Ground ground;
+    for (int row = -1; row <= 1; ++row) {
+        for (int column = -1; column <= 1; ++column) {
+            const Vec2 point = pos + ahead * static_cast<float>(row) + side * static_cast<float>(column);
+            const bool wet = std::any_of(map.paddies.begin(), map.paddies.end(),
+                                         [&](const Aabb &box) { return contains(box, point); });
+            const float height = heightAt(map, point);
+            paddy += wet ? 1 : 0;
+            hill += !wet && height > 0.f ? 1 : 0;
+            ground.height += height / 9.f;
+        }
+    }
+    ground.road = terrainAt(map, pos) == Terrain::Road;
+    ground.paddy = static_cast<float>(paddy) / 9.f;
+    ground.hill = static_cast<float>(hill) / 9.f;
+    return ground;
+}
+
+// How steeply the ground climbs in a direction: 1 straight up, -1 straight down.
+inline float slopeAlong(const MapDef &map, Vec2 pos, float facing) {
+    const Vec2 step = Vec2{std::cos(facing), std::sin(facing)} * kSlopeProbe;
+    return std::clamp((heightAt(map, pos + step) - heightAt(map, pos)) / kSlopeProbe, -1.f, 1.f);
+}
+
+// The pace the ground allows, each part of the company counting for its share.
+inline float groundSpeed(UnitClass unitClass, const Ground &ground, float slope) {
+    const float rough = terrainSpeed(unitClass, Terrain::Hill);
+    const float hill = rough + (kTerrainDownhill - rough) * std::max(0.f, -slope);
+    const float rest = 1.f - ground.paddy - ground.hill;
+    return ground.paddy * terrainSpeed(unitClass, Terrain::Paddy) + ground.hill * hill +
+           rest * terrainSpeed(unitClass, ground.road ? Terrain::Road : Terrain::Open);
+}
+
 } // namespace tq

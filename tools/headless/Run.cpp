@@ -18,8 +18,8 @@ bool finiteUnit(const Unit &unit) {
     if (!ok(unit.pos.x) || !ok(unit.pos.y) || !ok(unit.prevPos.x) || !ok(unit.prevPos.y) || !ok(unit.facing) ||
         !ok(unit.prevFacing) || !ok(unit.frontage) || !ok(unit.depth) || !ok(unit.men) || !ok(unit.maxMen) ||
         !ok(unit.morale) || !ok(unit.engagedSec) || !ok(unit.recoverSec) || !ok(unit.reloadSec) || !ok(unit.stillSec) ||
-        !ok(unit.speed) || !ok(unit.runDist) || !ok(unit.momentumSec) || !ok(unit.brokenSec) || !ok(unit.routSec) ||
-        !ok(unit.knock.x) || !ok(unit.knock.y)) {
+        !ok(unit.speed) || !ok(unit.runDist) || !ok(unit.stamina) || !ok(unit.momentumSec) || !ok(unit.brokenSec) ||
+        !ok(unit.routSec) || !ok(unit.knock.x) || !ok(unit.knock.y)) {
         return false;
     }
     return !unit.scatterAngle || ok(*unit.scatterAngle);
@@ -59,7 +59,7 @@ const char *gradeName(Grade grade) {
     return "none";
 }
 
-void note(RunResult &result, const Event &event) {
+void note(RunResult &result, const Battle &battle, const Event &event) {
     if (event.type == Event::Type::ScoutWarning && !result.warnTick) {
         result.warnTick = event.tick;
     } else if (event.type == Event::Type::PhaseChanged && event.value == 2.f && !result.phase2Tick) {
@@ -70,6 +70,13 @@ void note(RunResult &result, const Event &event) {
         result.reinforceTick = event.tick;
     } else if (event.type == Event::Type::Impact) {
         result.impacts += 1;
+        result.mingImpacts += battle.unit(event.a).side == Side::Ming ? 1 : 0;
+    } else if (event.type == Event::Type::ThreeEyedVolley) {
+        result.volleys += 1;
+    } else if (event.type == Event::Type::OutOfShot) {
+        result.outOfShot += 1;
+    } else if (event.type == Event::Type::Blown) {
+        result.blown += 1;
     }
 }
 
@@ -113,6 +120,10 @@ const char *eventName(Event::Type type) {
         return "GrandAssault";
     case Event::Type::BattleEnded:
         return "BattleEnded";
+    case Event::Type::OutOfShot:
+        return "OutOfShot";
+    case Event::Type::Blown:
+        return "Blown";
     }
     return "Impact";
 }
@@ -306,7 +317,7 @@ RunResult runBattle(const GameData &data, const RunRequest &request) {
             }
         }
         for (const Event &event : battle.drainEvents()) {
-            note(result, event);
+            note(result, battle, event);
             result.log.push_back(event);
             if (events) {
                 writeEventLine(events, battle, event);

@@ -36,6 +36,7 @@
         "range": { "type": "number", "exclusiveMinimum": 0 },
         "reload": { "type": "number", "exclusiveMinimum": 0 },
         "aura": { "type": "number", "exclusiveMinimum": 0 },
+        "ammo": { "type": "integer", "minimum": 1 },
         "traits": {
           "type": "array",
           "items": { "enum": ["three_eyed_gun", "elite", "general", "pike", "momentum", "momentum_boost"] }

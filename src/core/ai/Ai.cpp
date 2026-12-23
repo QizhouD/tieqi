@@ -71,7 +71,7 @@ float scoreTarget(const Unit &self, const UnitType &selfType, const Unit &target
     if (targetType.general) {
         score *= selfType.ai == AiRole::Shock ? kAiScoreGeneralShock : kAiScoreGeneral;
     }
-    if (target.recoverSec > 0.f) {
+    if (target.recoverSec > 0.f || target.blown) {
         score *= kAiScoreRecover;
     }
     if (selfType.ai == AiRole::PikeLine) {

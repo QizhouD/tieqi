@@ -55,17 +55,19 @@ void release(Battle &battle) { BattleAccess::setTick(battle, 460); }
 } // namespace
 
 TEST_CASE("ground cover follows the charge factors") {
+    // Mud takes the shock of a charge and the pace that makes it.
+    constexpr float kMud = kChargePaddy * kTerrainPaddyCavalry;
     MapDef map;
     map.paddies = {{100.f, 100.f, 200.f, 200.f}};
     map.hills = {{600.f, 200.f, 100.f, 100.f}};
     CHECK(groundCover(map, {450.f, 700.f}, kNorth, false) == 0.f);
-    CHECK(groundCover(map, {200.f, 200.f}, kNorth, false) == doctest::Approx(1.f - kChargePaddy));
+    CHECK(groundCover(map, {200.f, 200.f}, kNorth, false) == doctest::Approx(1.f - kMud));
     // Near the hill's southern foot the rider coming from below is off the hill.
     CHECK(groundCover(map, {600.f, 285.f}, -kNorth, false) > 0.f);
     // Behind a paddy: the rider's last strides are in the mud, but the flanks are partly open.
     const float behind = groundCover(map, {200.f, 310.f}, kNorth, false);
     CHECK(behind > 0.f);
-    CHECK(behind <= 1.f - kChargePaddy);
+    CHECK(behind <= 1.f - kMud);
     // Guns prefer to look over the mud rather than stand in it.
     CHECK(groundCover(map, {200.f, 310.f}, kNorth, true) > groundCover(map, {200.f, 200.f}, kNorth, true));
 }

@@ -38,6 +38,12 @@ struct RunResult {
     int jpBroken = 0;
     int impacts = 0;
     float bestImpact = 0.f;
+    // Charges driven home by the Ming, volleys of their three-eyed guns, companies left without shot, and times the
+    // horses gave out.
+    int mingImpacts = 0;
+    int volleys = 0;
+    int outOfShot = 0;
+    int blown = 0;
     int events = 0;
     std::uint64_t hash = 0;
     bool timeout = false;

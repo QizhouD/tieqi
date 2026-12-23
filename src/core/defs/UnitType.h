@@ -34,6 +34,8 @@ struct UnitType {
     float range = 0.f;
     float reload = 0.f;
     float aura = 0.f;
+    // Volleys carried for the three-eyed guns. Arquebusiers carry enough for any battle and have no count.
+    int ammo = 0;
     bool threeEyedGun = false;
     bool elite = false;
     bool general = false;

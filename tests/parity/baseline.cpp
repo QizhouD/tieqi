@@ -77,9 +77,11 @@ std::vector<float> presentTicks(const std::vector<RunResult> &results, auto pick
 
 } // namespace
 
+// The refinement cards (T1 to T4) left the prototype's numbers behind on 2026-12-23. These bands were recorded then,
+// with the pursuing AI the prototype had; the prototype's own numbers are in docs/DEVELOPMENT.md.
 TEST_CASE("slow full-battle baseline stays inside the published bands") {
     GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
-    // The prototype knows only this doctrine; the shipped one has its own bands below.
+    // The shipped doctrine has its own bands below.
     data.scenario.ai.doctrine = AiDoctrine::Pursue;
     std::vector<RunResult> passive;
     std::vector<RunResult> scripted;
@@ -105,16 +107,16 @@ TEST_CASE("slow full-battle baseline stays inside the published bands") {
 
     CHECK(std::abs(countWins(passive) - 2) <= 15);
     CHECK(std::abs(countCommanderKilled(passive) - 98) <= 15);
-    CHECK(std::abs(countWins(scripted) - 49) <= 15);
-    CHECK(std::abs(countCommanderKilled(scripted) - 51) <= 15);
+    CHECK(std::abs(countWins(scripted) - 68) <= 15);
+    CHECK(std::abs(countCommanderKilled(scripted) - 32) <= 15);
 
     const float passiveEnd = percentile(column(passive, [](const RunResult &result) { return result.endTick; }), 0.5);
     const float scriptedEnd = percentile(column(scripted, [](const RunResult &result) { return result.endTick; }), 0.5);
     INFO("end median passive " << passiveEnd << " scripted " << scriptedEnd);
     CHECK(passiveEnd >= 1575.f);
     CHECK(passiveEnd <= 1765.f);
-    CHECK(scriptedEnd >= 2268.f);
-    CHECK(scriptedEnd <= 2885.f);
+    CHECK(scriptedEnd >= 2000.f);
+    CHECK(scriptedEnd <= 2560.f);
 
     const float passiveBroken =
         percentile(column(passive, [](const RunResult &result) { return result.jpBroken; }), 0.5);
@@ -157,7 +159,7 @@ TEST_CASE("slow full-battle baseline stays inside the published bands") {
     CHECK(scriptedSaved <= 0.4384374131301025);
 }
 
-TEST_CASE("slow terrain doctrine baseline: fewer Japanese losses, and waiting is no free win") {
+TEST_CASE("slow terrain doctrine baseline: it costs the player more, and waiting is no free win") {
     GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
     REQUIRE(data.scenario.ai.doctrine == AiDoctrine::Terrain);
     const auto battles = [&](PolicyKind policy, AiDoctrine doctrine) {
@@ -177,17 +179,21 @@ TEST_CASE("slow terrain doctrine baseline: fewer Japanese losses, and waiting is
     const auto jpLost = [](const std::vector<RunResult> &results) {
         return percentile(column(results, [](const RunResult &result) { return result.jpLost; }), 0.5);
     };
+    const auto savedRate = [](const std::vector<RunResult> &results) {
+        return percentile(column(results, [](const RunResult &result) { return result.savedRate; }), 0.5);
+    };
     const std::vector<RunResult> scripted = battles(PolicyKind::Scripted, AiDoctrine::Terrain);
     const std::vector<RunResult> raid = battles(PolicyKind::Raid, AiDoctrine::Terrain);
     const std::vector<RunResult> wait = battles(PolicyKind::Wait, AiDoctrine::Terrain);
     CHECK(jpLost(scripted) < jpLost(battles(PolicyKind::Scripted, AiDoctrine::Pursue)));
-    CHECK(jpLost(raid) < jpLost(battles(PolicyKind::Raid, AiDoctrine::Pursue)));
+    // A raider now leaves with fewer of its own, for the same number of attacks.
+    CHECK(savedRate(raid) < savedRate(battles(PolicyKind::Raid, AiDoctrine::Pursue)));
 
-    // Recorded on 2026-12-23: 75 wins and 25 commanders fallen.
-    CHECK(std::abs(countWins(scripted) - 75) <= 15);
-    CHECK(std::abs(countCommanderKilled(scripted) - 25) <= 15);
+    // Recorded on 2026-12-23 with cards T1 to T4: 51 wins and 49 commanders fallen.
+    CHECK(std::abs(countWins(scripted) - 51) <= 15);
+    CHECK(std::abs(countCommanderKilled(scripted) - 49) <= 15);
     // Sitting still until the road opens must cost the player: under a third of the army gets away.
-    CHECK(percentile(column(wait, [](const RunResult &result) { return result.savedRate; }), 0.5) < 0.35f);
+    CHECK(savedRate(wait) < 0.35f);
 }
 
 TEST_CASE("slow difficulty baseline: every grade can be reached, and each level is harder than the last") {

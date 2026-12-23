@@ -116,8 +116,7 @@ TEST_CASE("a formed wedge strikes harder than a line, and is slower to rally") {
     Unit &rider = field.unit("liaodong_center");
     const Unit &target = field.unit("van_samurai");
     const auto ratio = [&] {
-        return chargeCalc(rider, field.battle.typeOf(rider), target, field.battle.typeOf(target), Terrain::Open,
-                          Terrain::Open, true)
+        return chargeCalc(rider, field.battle.typeOf(rider), target, field.battle.typeOf(target), Ground{}, Ground{})
             .ratio;
     };
     const float line = ratio();
@@ -131,6 +130,7 @@ TEST_CASE("riders circle steady spears out of reach and shoot, and charge when t
     Field field({"liaodong_center", "van_yari"});
     field.place("liaodong_center", {440.f, 420.f}, kSouth);
     field.place("van_yari", {440.f, 640.f}, -kSouth);
+    field.unit("liaodong_center").ammo = 9;
     field.attack("liaodong_center", "van_yari");
     int volleys = 0;
     float nearest = 1000.f;
@@ -230,6 +230,7 @@ TEST_CASE("riders at the circle are not pinned by samurai coming at them") {
     field.place("van_yari", {440.f, 640.f}, -kSouth);
     field.place("van_samurai", {440.f, 730.f}, -kSouth);
     field.choose("liaodong_center", Tactic::Circle);
+    field.unit("liaodong_center").ammo = 99;
     field.attack("liaodong_center", "van_yari");
     int caught = 0;
     for (int i = 0; i < 300; ++i) {

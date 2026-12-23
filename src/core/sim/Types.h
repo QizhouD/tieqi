@@ -25,6 +25,9 @@ enum class Formation : std::uint8_t { Line, Wedge, Column, Ring };
 // What a rider company with an attack order is doing beyond riding straight at the target.
 enum class RiderAct : std::uint8_t { None, Circle, Swing, Charge };
 
+// How blown the horses are. This is about breath, not training or good order.
+enum class Wind : std::uint8_t { Fresh, Winded, Tired, Exhausted };
+
 struct Order {
     enum class Type : std::uint8_t { Hold, Move, Attack } type = Type::Hold;
     Vec2 point{};

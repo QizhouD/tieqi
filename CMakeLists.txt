@@ -145,6 +145,7 @@ if(TQ_BUILD_TESTS)
         tests/core/ai.cpp
         tests/core/ground.cpp
         tests/core/tactics.cpp
+        tests/core/riding.cpp
         tests/replay/replay.cpp
         tests/parity/duel.cpp
         tests/parity/baseline.cpp

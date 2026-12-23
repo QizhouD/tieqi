@@ -302,7 +302,7 @@ TEST_CASE("duel D1 through D7 stay inside the prototype bands") {
         REQUIRE(impact != nullptr);
         REQUIRE(merged != nullptr);
         CHECK(nearTick(impact->tick, 47, 2));
-        CHECK(nearRatio(impact->value, 3.14f));
+        CHECK(nearRatio(impact->value, 2.99f));
         CHECK(nearTick(merged->tick, 257, 20));
         int fightingPieces = 0;
         float men = 0.f;
