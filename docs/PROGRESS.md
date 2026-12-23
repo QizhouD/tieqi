@@ -46,6 +46,7 @@
 | G1 | Done | #45 | A new battle every time: each ordinary start and each 再戰 draws a battle number (the seed), shown on the intro and result cards; the player can draw another, type one, or play the same battle again | Built and tested on Linux with the ci preset (GCC 13, zero warnings), all tests passing including the slow baseline, unchanged. Checked in the running game: two ordinary starts showed different numbers; typing 42 and giving no orders ended at 21:36 with 1,129 Ming and 365 Japanese losses, exactly as `tq_headless --seed 42 --policy passive`; the zh-Hant and en cards fit. Default taken: 重開 keeps the number and 再戰 changes it. Rules core unchanged. New text awaits author review: `ui.number`, `ui.number.new`, `ui.number.hint`, `end.same` (ko drafts too) |
 | G2 | Done | #47 | Version 0.2.0; every preset writes `compile_commands.json` and `.clangd` points clangd at `build/dev`; the `--perf` report names the graphics card, the window, the starting view, and the version, counts the frames over 16.7 ms, marks a software renderer, and is saved to `perf.txt` beside the executable | Built and tested on Linux with the ci preset (GCC 13, zero warnings), all tests passing including the slow baseline, unchanged. Measured by the author twice in each starting view (RTX 5070 Ti, 1600x1000, release, commit 787ce83, which did not yet hold C8 and C9): mean 0.3 ms, p95 0.4 ms, max 100.2 to 127.2 ms, 3 frames of about 260,000 over 16.7 ms. The report now lists the slowest frames with their place; on a software renderer here the two slowest are the result card and the first frame. Rules core unchanged, no text change |
 | G3 | Done, awaiting the author's play | #48 | Three levels of difficulty (easy, normal, hard) as data in the scenario, chosen on the intro card, saved, shown on the result card, and written into replays; the intro card says what the grades ask for; headless policy `skirmish` and `--difficulty`; the touch line is gone from the intro card, which is wider | Built and tested on Linux with the ci preset (GCC 13, zero warnings), all tests passing; the recorded baselines are unchanged because normal changes nothing. 4,500 headless battles (table in "Whole-battle baseline" of DEVELOPMENT.md): `skirmish` wins decisively in 46, 24, and 7 percent on easy, normal, and hard, so the grade thresholds stay. Checked in the running game: choosing hard, the result card, a locked replay, the saved choice, zh-Hant and en cards fit. New text awaits author review: `ui.difficulty`, `difficulty.easy`, `difficulty.normal`, `difficulty.hard`, `ui.grade_hint` (ko drafts too) |
+| T1 to T5 | Done, awaiting the author's play | see the PR | The author's refinement brief after ten battles: half the pace and a 4x speed; horse that gathers way, pays for turns, and needs ground to stop; limited three-eyed shot and stamina with four tiers; hills and paddies by degree, in the rules and on the map; a withdrawal readout, a line on what each difficulty changes, an intro card that fits | The rules now part from the prototype: commit 121e901 is the last that matches it (the tag `rules-prototype` could not be pushed from the cloud session; `git tag rules-prototype 121e901 && git push origin rules-prototype` does it). Decisive now asks for 5 broken units, not 6, on every level. Baselines re-recorded |
 
 M5 soldier atlas (2026-11-07, #35): ten procedural Blender figures now replace all 720
 placeholder figure cells in `assets/textures/soldiers/soldiers.png`. Four family scripts share geometry, rigid-part
@@ -60,7 +61,29 @@ strike frames only in melee, so that needs a presentation-code change in a later
 
 The source language check (`tools/check_source_language.py`) scans src, tests, tools, cmake, CMakeLists.txt, .github/workflows, and .gitignore. tools/parity/anchors.json holds Chinese snippets used to match the prototype and is excluded; node_modules and tools/parity/work are skipped too.
 
-## Now: C8, C9 and G1 merged on the author's word (2026-12-23)
+## Now: T1 to T5, the refinement cards, waiting for the author's play (2026-12-23)
+
+Results of 100 seeds a cell before (commit 121e901) and after, decisive / minor / pyrrhic / defeat in percent, `terrain`:
+
+| Policy | easy before | easy after | normal before | normal after | hard before | hard after |
+| --- | --- | --- | --- | --- | --- | --- |
+| skirmish | 51 / 44 / 3 / 2 | 47 / 50 / 3 / 0 | 26 / 56 / 14 / 4 | 13 / 81 / 4 / 2 | 6 / 69 / 21 / 4 | 7 / 75 / 9 / 9 |
+| scripted | 0 / 92 / 7 / 1 | 0 / 69 / 4 / 27 | 0 / 52 / 23 / 25 | 0 / 45 / 6 / 49 | 0 / 25 / 32 / 43 | 0 / 24 / 20 / 56 |
+| raid | 0 / 44 / 48 / 8 | 0 / 46 / 34 / 20 | 0 / 42 / 54 / 4 | 0 / 25 / 52 / 23 | 0 / 42 / 42 / 16 | 0 / 22 / 50 / 28 |
+| passive | 0 / 18 / 23 / 59 | 0 / 17 / 13 / 70 | 0 / 4 / 67 / 29 | 0 / 0 / 85 / 15 | 0 / 4 / 73 / 23 | 0 / 0 / 85 / 15 |
+
+- `skirmish` was tuned again for the new rules and the decisive grade asks for 5 broken units instead of 6, so its two columns
+  are not the same yardstick.
+- Raiding without a pause is what got harder: seven times a battle a company is blown. Resting pays.
+- The brief asked whether good battles now see more of the last act. Yang Yuan comes to 59% of the careful player's battles on
+  normal (3 to 14% before, over the levels), mostly because the best way to play is now to stay longer: the policy leaves nine
+  minutes after the exit opens instead of two, and Yang Yuan needs nearly three. Phase 3 is still rare, 4 to 6%: it starts
+  twelve minutes after the exit opens, and leaving before it is what the grades reward. To see it more often the grades
+  or the clock would have to change; neither was touched.
+- For the author to feel out: the pace, the length of a halt (`kHorseBrake`), how fast horses tire (`kStaminaGallop`,
+  `kStaminaRest`), the shot counts (`ammo` in data/units.json).
+
+## Earlier: C8, C9 and G1 merged on the author's word (2026-12-23)
 
 The author watched C8 and C9 as films, asked for gentler horses at the circle, and approved the merge with G1 (#45). They have
 not played these builds yet. M6 goes on with G2 to G7 in docs/DEVELOPMENT.md; G3 (difficulty and grading) no longer has to

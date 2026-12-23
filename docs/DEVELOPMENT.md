@@ -392,7 +392,8 @@ struct Unit {
     std::vector<UnitId> contacts;     // enemy units engaged this tick, ascending id
     float engagedSec = 0, recoverSec = 0, reloadSec = 0, stillSec = 16;
     float speed = 0, runDist = 0;     // current speed (m/s), distance covered in this charge
-    bool charging = false, volleyDone = false, breaking = false;
+    bool charging = false, breaking = false;
+    int ammo = 0; float stamina = 100; bool blown = false;   // T3: volleys left, horses' wind
     int momentum = 0; float momentumSec = 0;
     float brokenSec = 0, routSec = 0;
     Vec2 knock{};                     // scatter impulse (m/s)
@@ -427,7 +428,8 @@ struct Event {
     enum class Type : std::uint8_t {
         Impact, ThreeEyedVolley, TeppoVolley, Breakaway, Broken, Shattered, Rallied,
         Merged, Split, Dispersed, Fled, Withdrawn, GeneralDown, MomentumGained,
-        ScoutWarning, PhaseChanged, Reinforcement, GrandAssault, BattleEnded
+        ScoutWarning, PhaseChanged, Reinforcement, GrandAssault, BattleEnded,
+        OutOfShot, Blown                      // T3
     } type;
     std::uint32_t tick;
     UnitId a = kNoUnit, b = kNoUnit;  // subject and object; meaning depends on type
@@ -459,6 +461,9 @@ public:
     int phase() const;                        // 0 not started, 1 meeting engagement, 2 main body advances, 3 withdrawal
     bool exitOpen() const;
     Terrain terrainAt(Vec2 p) const;
+    Ground groundOf(const Unit& u) const;     // T4: shares of paddy and hill, height, road
+    Withdrawal withdrawalNow() const;         // T5: what leaving now would bring
+    bool followsOut(const Unit& u) const;
     bool isOver() const;
     const BattleResult& result() const;       // outcome, grade, troops withdrawn, statistics
     const BattleStats& stats() const;
@@ -474,6 +479,7 @@ struct Preview {
     std::vector<Modifier> mods; std::vector<NoteKind> notes;
 };
 Preview previewAttack(const Battle& b, UnitId attacker, UnitId target);
+Unit arrivalOf(const Battle& b, const Unit& attacker, const Unit& target);   // T2
 bool canSplit(const Battle& b, UnitId id);
 std::vector<std::vector<UnitId>> joinGroups(const Battle& b, std::span<const UnitId> selection);
 
@@ -488,7 +494,7 @@ When a test needs to change unit state directly (setting up a duel, forcing a br
 
 ## Rule spec
 
-This chapter is the authoritative description of the rules, organized in the order of work within a tick (see "Architecture overview"). Values are converted to real units (metres, metres per second, battlefield seconds); with `time_scale` at 8 the rules are tick-for-tick equivalent to the HTML prototype. Function names in the pseudocode match the prototype source to make side-by-side comparison easy. In the implementation every number is a named constant in `Constants.h`, scenario-specific numbers go into the scenario JSON, and no literals appear directly in code.
+This chapter is the authoritative description of the rules, organized in the order of work within a tick (see "Architecture overview"). Values are converted to real units (metres, metres per second, battlefield seconds). Function names in the pseudocode match the prototype source to make side-by-side comparison easy. Up to commit 121e901 (G3) the rules under the `pursue` doctrine were tick-for-tick equivalent to the HTML prototype; the refinement cards T2 to T4 (2026-12-23, at the author's request) changed how horse rides, gave it shot and stamina, and made terrain a matter of degree, so the two no longer run side by side. That commit is the archive of the old rules. In the implementation every number is a named constant in `Constants.h`, scenario-specific numbers go into the scenario JSON, and no literals appear directly in code.
 
 ### Conventions
 
@@ -500,7 +506,7 @@ This chapter is the authoritative description of the rules, organized in the ord
 - `nearGeneral(u)`: a general unit on the same side, able to fight, closer to u than its own `aura` (not u itself); with several, the smallest UnitId.
 - Range checks always use strict less-than; ties for "nearest" or "highest" go to the smallest UnitId.
 - Always iterate units in ascending UnitId. Record the unit count when a step starts; units created during the step (remnants, detachments) take part only from the next step.
-- When a unit is created: `men = maxMen = type.men`, `morale = type.morale`, state Steady, order Hold (facing the initial facing), frontage and depth from the unit type, `stillSec = 16`. Every new unit consumes one `U()` (as in the prototype's `add()`); units with a range set `reloadSec` to `16 ×` that value, the others discard the draw and keep `reloadSec` at 0.
+- When a unit is created: `men = maxMen = type.men`, `morale = type.morale`, state Steady, order Hold (facing the initial facing), frontage and depth from the unit type, `stillSec = 16`. Every new unit consumes one `U()` (as in the prototype's `add()`); `stamina = 100`, `ammo` from the unit type; units with a range set `reloadSec` to `16 ×` that value, the others discard the draw and keep `reloadSec` at 0.
 - `isMoving(u)`: able to fight, with a Move or Attack order.
 
 ### Converting prototype values
@@ -524,7 +530,22 @@ terrainAt(p)  checked in order, first match wins
   4. otherwise                                        -> Open
 ```
 
-Terrain is sampled at the unit's centre. Movement factor `terrainSpeed(u)`:
+Points are classed by `terrainAt`; a company is not a point (T4). `groundAt` samples nine points, a 3 x 3 grid reaching 0.9 of
+the half depth and half frontage:
+
+```text
+ground(u)   paddy   share of the nine points in a paddy, 0 to 1
+            hill    share on a hill and not in a paddy
+            height  mean heightAt of the nine points
+            road    terrainAt(centre) == Road (a road is narrower than any front; companies string out along it)
+heightAt(p) highest over the hills that hold p: (1 - e) * min(rx, ry), e = sqrt((dx/rx)^2 + (dy/ry)^2); 0 on the plain.
+            A measure for the rules, not a survey
+slope       clamp((heightAt(pos + 12 * dir) - heightAt(pos)) / 12, -1, 1), dir = the facing: 1 climbs, -1 descends
+above(a, b) clamp((height a - height b) / 24, -1, 1)
+groundSpeed = paddy * Paddy + hill * (Hill + (1 - Hill) * max(0, -slope)) + (1 - paddy - hill) * (road ? Road : Open)
+```
+
+So half a company in the mud is slowed half as much, and straight down a hill nothing is lost. The factors per class:
 
 | Terrain | Cavalry | Infantry |
 | --- | --- | --- |
@@ -553,7 +574,9 @@ sideOf(d, a)     which side of d unit a is on
 
 ```text
 moveUnit(u)  called for every living unit
-  recoverSec = max(0, recoverSec - dt); reloadSec = max(0, reloadSec - dt)
+  g = ground(u); slope along the facing
+  recoverSec falls by dt * (1 - 0.5 * g.paddy); reloadSec falls by dt * (1 - 0.2 * g.paddy); neither below 0
+  cavalry able to fight: breathe(u)                        // see "Stamina"
   if momentum > 0: momentumSec += dt; if momentumSec > 240 then momentum -= 1, momentumSec = 0
   if knock is non-zero:
       pos += knock * dt; knock *= pow(0.05, dt / 8)            // about ×0.7411 per tick
@@ -564,30 +587,75 @@ moveUnit(u)  called for every living unit
       cavalry with a Move order: startBreakaway(u); return if that made it leave, otherwise continue below
       otherwise: turn toward primaryContact(u) at turn rate * 0.5; charging = false, speed = 0, stillSec = 0; return
   pick the destination from the order:
-    Attack: target has left -> order becomes Hold (facing the current facing), charging = false; return
+    Attack: target has left -> order becomes Hold (facing the current facing), charging = false; slowDown(u); return
             d = distance to the target's centre; if the unit type has run > 0, decide on charging, cs = cavalry 210 / infantry 70
               already charging: keep charging if d < cs * 1.4
-              not charging: start charging if recoverSec <= 0 and 45 < d < cs
-    Move:   within 5 of the destination -> order becomes Hold (facing the order's facing), speed = 0; return
-    Hold:   charging = false, speed = 0, stillSec += dt
+              not charging: start charging if recoverSec <= 0, not blown, and 45 < d < cs
+    Move:   within 5 of the destination -> order becomes Hold (facing the order's facing); slowDown(u); return
+    Hold:   charging = false; slowDown(u); return if it still rolls
+            stillSec += dt
             an enemy able to fight within 150 -> turn toward the nearest at turn rate * 0.6
             otherwise, if the order has a facing -> turn toward it at full turn rate
             return
   stillSec = 0
   want = direction to the destination; turn toward want at turn rate * (0.7 when charging, otherwise 1); diff = |angDiff(want, facing)|
-  charging: when just starting, set charging = true, runDist = 0, volleyDone = false, speed = max(speed, walk)
-        speed = min(run, speed + acc * dt), acc = cavalry 0.9375 / infantry 0.46875
-  not charging: charging = false; speed += clamp(walk - speed, -0.9375 * dt, acc * dt), acc = cavalry 0.9375 / infantry 0.390625
-  align = cavalry: 1 when diff < 0.6, 0.65 when < 1.4, otherwise 0.3
-          infantry: 1 when diff < 0.5, 0.45 when < 1.2, otherwise 0.12
-  v = speed * align * terrainSpeed(u); pos += (cos f, sin f) * v * dt
-  while charging: runDist += v * dt; if the unit type has three-eyed guns, volleyDone is false and d < 62 -> volleyDone = true, mingVolley(u, target)
+  charging: when just starting, set charging = true, runDist = 0
+  pace  = (charging ? run * windRun(u) : walk) * align(diff)
+          cavalry with a Move order: at most sqrt(2 * 1.4 * max(d - 2.5, 0.5)), so that it eases into its place
+  align = c = max(0, cos diff); cavalry 0.3 + 0.7 * c; infantry 0.12 + 0.88 * c^2
+  speed = rideSpeed(speed, pace); pos += (cos f, sin f) * speed * dt
+  while charging: runDist += speed * dt; d < 62 -> fireThreeEyed(u, target)
   clampPos(u)
 
-startBreakaway(u)  breaking = true; kill(u, 0.03 * type.men); morale -= 5; event Breakaway
+rideSpeed(speed, pace)  target = pace * groundSpeed
+  faster than the target: speed falls by at most 2.2 m/s^2 (cavalry) or 0.9375 (infantry), not below the target
+  slower: accel = cavalry 1 up to the walk, then 0.55 falling evenly to 0.4 at the full run
+                  infantry 0.46875 when charging, otherwise 0.390625
+          accel *= uphill 1 - 0.4 * slope, downhill 1 + 0.25 * |slope|; speed rises by accel * dt, not above the target
+slowDown(u)        speed falls by 1.4 m/s^2 (cavalry) or 0.9375 (infantry) and the company rolls on along its facing;
+                   while it does, stillSec = 0. Only running into the enemy (contact, impact) or breaking stops it dead
+startBreakaway(u)  breaking = true; kill(u, 0.03 * type.men); morale -= 5; stamina -= 6; event Breakaway
 primaryContact(u)  the contact with the highest meleePower; units unable to fight count as 0.01
 clampPos(u)        while entering: x ∈ [-90, W + 90], y ∈ [-90, H + 90]; otherwise x ∈ [10, W - 10], y ∈ [10, H - 10]
 ```
+
+`speed` is the true speed over the ground (T2): before, the turn and the terrain only scaled the step taken, and `speed` jumped
+to the walk when a charge began. Now a turn or mud takes speed that has to be won back, and since the impact reads the same
+`speed`, it costs shock too. From a stand the retainers need about 14 s and 76 m to their full run. At a trot, a turn of 90
+degrees takes about two fifths of the pace, one of 180 about two thirds.
+
+### Shot and stamina (T3)
+
+```text
+fireThreeEyed(u, t)  needs three-eyed guns, ammo > 0, reloadSec <= 0, t alive
+  ammo -= 1; reloadSec = 32; mingVolley(u, t); ammo is now 0 -> event OutOfShot
+```
+
+The charge and the ride round share both the count (`ammo` in units.json) and the 32 s. Without shot a company still charges,
+only without the volley; it no longer circles (see "Riders' tactics"). Shot is never replenished.
+
+Horse has stamina, 0 to 100; foot has none.
+
+```text
+wind(u)     Exhausted when stamina < 20 or blown; Tired < 45; Winded < 70; otherwise Fresh
+            blown is set when stamina falls below 20 (event Blown) and cleared at 40; a blown company cannot begin a charge
+breathe(u)  per second, first that applies
+  in contact   -0.25
+  riding       -(1.0 * gallop + 0.3 * paddy + 0.25 * max(0, slope)), if that is not 0
+               gallop = clamp((speed - 1.1 * walk) / (run - walk), 0, 1)
+  otherwise    +(standing 0.3, walking 0.12) * (road 1.6) * (1 - paddy)
+at once       impact -8, breakaway -6
+```
+
+| | Fresh | Winded | Tired | Exhausted |
+| --- | --- | --- | --- | --- |
+| Full run | 1 | 0.97 | 0.92 | 0.8 |
+| Impact | 1 | 0.95 | 0.88 | 0.75 |
+| Melee | 1 | 0.97 | 0.9 | 0.8 |
+
+A charge from 200 m costs about 25, the impact included. From blown it takes about 67 s of standing to charge again, 42 s on the road; in a paddy
+horses never recover. Halves and remnants keep the shot and stamina of their parent; companies that merge or join
+average both by men. All three fields are in the state hash.
 
 ### Rout movement
 
@@ -598,7 +666,7 @@ routMove(u)
   e = nearest enemy able to fight (any distance); if there is one, dir += normalize(u.pos - e.pos) * (distance < 200 ? 1.2 : 0.35)
   if scatterAngle is set and routSec < 40: dir += (cos s, sin s) * 1.6 * (1 - routSec / 40)
   turn toward the direction of dir at turn rate * 1.6
-  v = (cavalry 5 / infantry 1.75) * terrainSpeed(u); pos += (cos f, sin f) * v * dt
+  v = (cavalry 5 / infantry 1.75) * groundSpeed(u); pos += (cos f, sin f) * v * dt
   x is clamped to [10, W - 10], y is not; y < -12 or y > H + 12 -> fled(u)
 ```
 
@@ -625,31 +693,32 @@ contactsStep()
     clampPos(u)
     exit open, Ming, not entering, able to fight, and x0 < x < x0 + w, y < y0 + h -> withdraw(u)
 
-fastEnough(u) = speed >= 0.7 * run and runDist >= 35
+fastEnough(u) = speed >= 0.55 * run and runDist >= 35
 ```
 
 ### Impact
 
 ```text
-chargeCalc(a, t, predict)
+chargeCalc(a, t)
   side  = sideOf(t, a)
   base  = a.type.impact
-  spd   = predict ? 1 : clamp(a.speed / a.type.run, 0.5, 1)
+  spd   = clamp(a.speed / a.type.run, 0.5, 1)
   sm    = Front 1, Flank 1.8, Rear 2.4
   st    = t Wavering 1.35; t Broken or Routing 2.2; otherwise 1
           t has a range and can fight: * 1.25 more if reloadSec > 2.4; otherwise * 1.2 more if stillSec < 9.6
-  ter   = * 0.5 if a or t is in a paddy; * 0.8 if t is on a hill and a is not
+  ter   = 1 - 0.2 * max(a.paddy, t.paddy); h = above(a, t): * (1 + 0.18 * h) downhill, * (1 + 0.1 * h) uphill (h < 0)
+  wind  = 1 / 0.95 / 0.88 / 0.75 by a's stamina (T3)
   pikeFront = t has pikes, side is Front, and t can fight; pk = pikeFront ? 0.35 : 1
   mo    = 1 + 0.1 * a.momentum
   aw    = a Wavering ? 0.8 : 1
   wedge = a is a formed wedge and side is Front ? 1.1 : 1        (C9)
-  power  = base * spd * sm * st * ter * pk * mo * aw * wedge * str(a)
+  power  = base * spd * sm * st * ter * wind * pk * mo * aw * wedge * str(a)
   resist = t.type.defense * str(t) * (t Steady ? 1 : 0.85)
   ratio  = power / max(resist, 0.15)
 
 impact(a, t)
   r = chargeCalc(a, t, false).ratio; stats.impacts += 1; if t can fight, stats.bestImpact = max(stats.bestImpact, r)
-  a.charging = false, a.speed = 0, a.runDist = 0, a.recoverSec = cavalry 48 / infantry 32
+  a.charging = false, a.speed = 0, a.runDist = 0, a.recoverSec = cavalry 48 / infantry 32; cavalry: a.stamina -= 8
   wasFighting = t can fight
   if wasFighting, t.morale -= pikeFront ? 2 : 4 + 9 * r
   kill(t, 0.035 * r * t.type.armor * t.type.men)
@@ -660,6 +729,9 @@ impact(a, t)
   event Impact (a, b = t, value = r, side, flags = pikeFront / breaks)
   breaks -> breakUnit(t, from = a)
 ```
+
+Mud used to halve the shock and a hill to take a fifth. Both now also take speed, which `spd` already counts, so the factors
+themselves are milder: a charge through a paddy ends at about 0.6 x 0.8, close to the old 0.5.
 
 Hit-stop, screen shake, dust, ground marks, and floating text after an impact are all generated by the presentation layer from the `Impact` event; see "Presentation spec".
 
@@ -677,9 +749,9 @@ rides round, a ring that wavers or gets an order other than Hold
 
 Wherever the rules ask for the side a unit is attacked on, they use `facedSide`, which is `sideOf` except for a formed ring.
 
-**Riding round (`rideRound`).** The company rides at 0.6 of its running speed, gaining or losing no more than 0.3 m/s², round the target, on a
+**Riding round (`rideRound`).** The company rides at 0.6 of its running speed (times its wind and the ground), gaining or losing no more than 0.3 m/s², round the target, on a
 circle of 62 m, or 115 m while swinging out to charge. While circling and within 78 m of the target it fires the three-eyed
-guns every 32 s: `kill(t, 0.012 * t.type.men)` and, if t can fight, `t.morale -= 6`. When the next point of the ride is off
+guns, one volley of its `ammo` every 32 s: `kill(t, 0.012 * t.type.men)` and, if t can fight, `t.morale -= 6`. When the next point of the ride is off
 the map or within 52 m of another enemy company it turns round and rides the other way. With both ways closed, or with such a
 company within 52 m of the riders themselves (85 m if it is attacking them), it rides off, away from that company and the target,
 until a way is open again. Riders caught while circling or swinging out break away at once, at the usual cost.
@@ -688,7 +760,7 @@ The riders never stop to turn on the spot: they come about in a curve at full pa
 ### Three-eyed guns
 
 ```text
-mingVolley(u, t)  no effect if t has left
+mingVolley(u, t)  no effect if t has left; called only by fireThreeEyed
   kill(t, 0.015 * t.type.men); if t can fight, t.morale -= 8; event ThreeEyedVolley
 ```
 
@@ -709,18 +781,19 @@ combatTick()  the snapshot of living units at the start is us
 meleePower(u) = melee * str(u)
               * (Wavering ? 0.8 : 1) * (1 + 0.1 * momentum)
               * (cavalry and recoverSec > 0 ? 0.85 : 1)
-              * (cavalry in a paddy ? 0.75 : 1)
+              * (cavalry: (1 - 0.25 * paddy) * windMelee)              // T3, T4
               * (cavalry and engagedSec > 48 ? 0.85 : 1)
 pairMul(x, y) = (x has pikes, y is cavalry, sideOf(x, y) is Front ? 1.3 : 1)
               * (x is cavalry, y has pikes and can fight, sideOf(y, x) is Front ? 0.7 : 1)
+high(x, y) = 1 + 0.12 * max(0, above(x, y))                            // T4, both classes
 
 for each unit a in us that has contacts, can fight, and is not breaking:
   share = 1 / number of contacts
   for each living e in a.contacts:
     side  = sideOf(e, a); routed = e cannot fight
-    aP    = meleePower(a) * pairMul(a, e)
+    aP    = meleePower(a) * high(a, e) * pairMul(a, e)
     sm    = routed ? 2.5 : Front 1, Flank 1.6, Rear 2.2
-    eP    = routed ? 0.15 : meleePower(e) * pairMul(e, a)
+    eP    = routed ? 0.15 : meleePower(e) * high(e, a) * pairMul(e, a)
     ratio = clamp(aP * sm / max(eP, 0.1), 0.3, 3)
     rnd   = 0.9 + 0.2 * U()
     cas   = e.type.men * 0.012 * aP * sm * rnd * share * e.type.armor * (routed and a is cavalry ? 1.4 : 1)
@@ -738,7 +811,7 @@ for each unit u in us that is alive, has a range, can fight, has no contacts, re
 tryFire(u)
   candidates: living enemies e with distance d <= range; if e is not charging, also d <= 0.75 * range; |angDiff(bearing from u to e, u.facing)| <= 0.8
   take the highest score = (e charging ? 2 : 1) / (d + 30); return if there are no candidates
-  f = 1 - 0.6 * d / range; s = str(u) * (u Wavering ? 0.75 : 1); c = e charging ? 1.3 : 1
+  f = 1 - 0.6 * d / range; s = str(u) * (u Wavering ? 0.75 : 1); c = (e charging ? 1.3 : 1) * high(centre of u, centre of e)
   kill(e, e.type.men * 0.08 * f * s * e.type.armor * c)
   if e can fight: e.morale -= (7 + 9 * f) * s * c * (nearGeneral(e) ? 0.85 : 1)
   if e is charging and alive: e.speed *= 0.8
@@ -792,7 +865,7 @@ shatter(u, n, from)
     fragNo = ++fragCounter[origin]
     a = base + (i / (n - 1) - 0.5) * 1.9 + (U() - 0.5) * 0.3
     v = 18.75 + 10 * U()
-    men = maxMen = share, morale = mor, state = Broken, brokenSec = 9.6, order Hold
+    men = maxMen = share, morale = mor, ammo, stamina, and blown as u had, state = Broken, brokenSec = 9.6, order Hold
     charging = false, speed = 0, momentum = 0, everBroken = true, isFragment = true, origin = origin
     knock = (cos a, sin a) * v, scatterAngle = a, facing = a, routSec = 0, breaking = false, recoverSec = 0
     vanguard: parts[0] keeps its value, the rest are false
@@ -822,7 +895,7 @@ withdraw(u)     -> Gone(Withdrawn); exitedMen += men; event Withdrawn
 ```text
 mergeStep()  candidates = units that are alive, (isFragment or rejoin), able to fight, without contacts, with zero knock
   for each candidate pair (a, b) with a.id < b.id: both alive, same origin, distance <= 46 -> merge b into a
-    a.morale = average weighted by troops; a.men += b.men; a.maxMen += b.maxMen; b -> Gone(Merged)
+    a.morale, a.stamina, a.ammo = averages weighted by troops (ammo rounded); a.men += b.men; a.maxMen += b.maxMen; b -> Gone(Merged)
     a.rejoin = a.rejoin or b.rejoin; a.fragNo = 0
     if a is the only living unit with that origin: isFragment = false, rejoin = false
     sizeFrag(a); event Merged (a, b, value = troops after merging)
@@ -832,7 +905,7 @@ splitUnit(u)
   origin = u.origin if set, otherwise u.id
   create a new unit b of the same type at u's position and facing, not counted in total strength; u then b take fragNo = ++fragCounter[origin]
   u and b: men = u.men / 2, maxMen = u.maxMen / 2, origin = origin, isFragment = false, rejoin = false
-  b copies u's morale, state, recoverSec, reloadSec, stillSec, momentum, everBroken; b.vanguard = false
+  b copies u's morale, state, recoverSec, reloadSec, stillSec, momentum, ammo, stamina, blown, everBroken; b.vanguard = false
   sizeFrag(u), sizeFrag(b)
   r = (-sin f, cos f), off = u.frontage / 2 + 2 (using the width after sizeFrag)
   u.pos -= r * off, b.pos += r * off; clampPos both, order Hold (facing = u.facing)
@@ -913,8 +986,14 @@ results
   withdrawal victory: plus the troops of Ming units that can fight, have no contacts, and are within 260 of the exit centre (leaving with the commander)
   field-cleared victory: plus the troops of every Ming unit able to fight
   rate = saved / total Ming strength (including reinforcements that have arrived)
-  victory: field cleared, or rate >= 0.6 and Japanese units broken >= 6 -> major victory; rate >= 0.35 -> minor victory; otherwise costly victory
+  victory: field cleared, or rate >= 0.6 and Japanese units broken >= 5 -> major victory; rate >= 0.35 -> minor victory; otherwise costly victory
 ```
+
+`Battle::withdrawalNow()` gives the same sum and grade for a commander leaving this moment, read-only, for the interface (T5).
+Both use `followsOut(u)`: Ming, able to fight, out of contact, within 260 of the exit centre.
+
+The scenario asked for 6 broken units until T3. With fewer volleys and tired horses 6 came up too rarely to be a fair
+target, so it is 5 (`decisive_enemy_broken`), on every level alike.
 
 ### Difficulty
 
@@ -933,27 +1012,30 @@ player who leaves in time. A replay records its level; one without the field was
 
 ### Odds preview
 
-The preview calls the same functions as actual resolution; only the impact speed is taken as full speed.
+The preview calls the same functions as actual resolution, on the company as it would arrive (T2): `arrivalOf(a, t)` steps the
+attacker straight at the target with the movement rules above, for at most 600 ticks, and takes the speed, stamina, and ground
+it has when the two touch. The target is taken to stand still.
 
 ```text
 previewAttack(a, t)
-  canCharge = a.type.run > 0 and a.recoverSec <= 0 and distance > 45
+  mayCharge = a.type.run > 0 and a.recoverSec <= 0 and not blown and distance > 45
+  p = arrivalOf(a, t); canCharge = mayCharge and p charging and fastEnough(p)
   notes:
     run > 0 and recoverSec > 0 -> Recovering (with remaining seconds, rounded up)
-    run > 0 and distance <= 45 -> TooClose
+    a blown -> Blown; mayCharge but not canCharge -> TooSlow; run > 0 and distance <= 45 -> TooClose
     canCharge and there is an enemy arquebus unit e able to fight with reloadSec <= 8, stillSec >= 6.4, dist(e, t) < 160,
       dist(e, a) < range + 220, |angDiff(bearing from e to a, e.facing)| < 1.0 -> VolleyThreat(e)
-    a Wavering -> OwnWavering
-  canCharge: kind = Charge, ratio = chargeCalc(a, t, true)
+    a Wavering -> OwnWavering; three-eyed guns and ammo 0 -> NoShot
+  canCharge: kind = Charge, ratio = chargeCalc(p, t)
     verdict = pikeFront PikeWall; t cannot fight Pursuit; >= 1.9 Breaks; >= 1.2 Favored; >= 0.8 Even; otherwise Unfavored
-  otherwise: kind = Melee, ratio = meleePower(a) * pairMul(a, t) * sm / max(eP, 0.1), with sm and eP as in melee, not clamped
+  otherwise: kind = Melee, ratio = meleePower(a) * high(p, t) * pairMul(a, t) * sm / max(eP, 0.1), with sm and eP as in melee, not clamped
     verdict = >= 1.4 Favored; >= 0.8 Even; otherwise Unfavored
 ```
 
 The modifier list (`mods`) comes in this order and lists only terms not equal to 1:
 
-- Charge: unit type impact (base value), insufficient speed (when spd < 0.95), flank or rear, enemy wavering or disordered, enemy arquebusiers reloading or not formed, paddy mud, uphill, pike front, momentum, own unit wavering, strength loss (when str < 0.95), enemy unit type charge resistance (when defense differs from 1 by more than 0.01, with value 1/defense).
-- Melee: unit type melee (base value, i.e. meleePower), pressing into a pike front (pairMul < 1), cavalry tiring in melee, flank or rear or pursuing routed troops, enemy melee (value 1/max(eP, 0.1)).
+- Charge: unit type impact (base value), insufficient speed (when spd < 0.95), flank or rear, enemy wavering or disordered, enemy arquebusiers reloading or not formed, paddy mud, uphill or downhill, own horses' stamina, pike front, momentum, own unit wavering, strength loss (when str < 0.95), enemy unit type charge resistance (when defense differs from 1 by more than 0.01, with value 1/defense).
+- Melee: unit type melee (base value, i.e. meleePower), high ground, pressing into a pike front (pairMul < 1), cavalry tiring in melee, flank or rear or pursuing routed troops, enemy melee (value 1/max(eP, 0.1)).
 
 For horse the preview asks the riders' own plan first (`planAttack`, see "Riders' tactics" in the AI spec): a planned wedge is
 calculated as formed and adds a `Wedge` term and note; a planned circle gives the verdict `Circle` instead of the charge's.
@@ -1024,12 +1106,13 @@ Used only by the presentation layer; the rules core does not read it.
 | morale | 0–100 | Morale cap at full strength |
 | frontage, depth | metres | Frontage, depth |
 | range, reload | metres, seconds | Range and reload time; only arquebusiers have them, always together |
+| ammo | volleys, integer ≥ 1 | Volleys for the three-eyed guns (T3); required with three\_eyed\_gun, rejected without it. Arquebusiers have no count |
 | aura | metres | General's inspiration radius; only unit types with general have it |
 | traits | array of strings | three\_eyed\_gun, elite, general, pike, momentum, momentum\_boost |
 
 ai\_role values: gunner (arquebusiers), pike\_line (spears), shock (samurai), van\_general (vanguard general), main\_general (main body commander), none.
 
-This is the full unit table of the demo, i.e. the prototype's starting values after conversion:
+This is the full unit table of the demo, i.e. the prototype's starting values after conversion, plus `ammo`:
 
 ```jsonc
 // data/units.json
@@ -1041,7 +1124,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
       "name_key": "type.jiading", "glyph_key": "glyph.cavalry",
       "men": 400, "walk": 4.25, "run": 8.75, "turn": 0.225,
       "impact": 1.6, "melee": 1.05, "defense": 1.0, "armor": 0.8, "morale": 90,
-      "frontage": 60, "depth": 24,
+      "frontage": 60, "depth": 24, "ammo": 3,
       "traits": ["three_eyed_gun", "elite"]
     },
     "liaodong": {
@@ -1049,7 +1132,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
       "name_key": "type.liaodong", "glyph_key": "glyph.cavalry",
       "men": 500, "walk": 4.5, "run": 8.5, "turn": 0.25,
       "impact": 1.15, "melee": 0.85, "defense": 0.85, "armor": 1.0, "morale": 72,
-      "frontage": 64, "depth": 24,
+      "frontage": 64, "depth": 24, "ammo": 2,
       "traits": ["three_eyed_gun"]
     },
     "lirusong": {
@@ -1057,7 +1140,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
       "name_key": "type.lirusong", "glyph_key": "glyph.li",
       "men": 200, "walk": 4.25, "run": 8.25, "turn": 0.275,
       "impact": 1.2, "melee": 1.15, "defense": 1.1, "armor": 0.7, "morale": 95,
-      "frontage": 40, "depth": 20, "aura": 170,
+      "frontage": 40, "depth": 20, "aura": 170, "ammo": 3,
       "traits": ["three_eyed_gun", "general"]
     },
     "teppo": {
@@ -1184,7 +1267,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
     ]
   },
   "ai": { "doctrine": "terrain", "vanguard_hold_sec": 360, "vanguard_trigger_dist": 200 },
-  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 6, "minor_rate": 0.35 },
+  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 5, "minor_rate": 0.35 },
   "opening_view": { "zoom": 2.2, "focus": [440, 475] }
 }
 ```
@@ -1307,7 +1390,9 @@ planAttack   Circle chosen, has three-eyed guns, t can fight, not already chargi
              t has pikes: Circle, if the rider has three-eyed guns, is no general, and no Japanese gunner able to fight
              stands within 140 m of t; otherwise Line
              any other steady front: Wedge if farther than 110 m and recoverSec 0; otherwise Line
+             T3: "has three-eyed guns" also asks for ammo > 0, and "recoverSec 0" for horses that are not blown
 circling     after half a turn, as soon as t is open -> swing out to 115 m
+             after half a turn, out of shot and t not open -> draw off: Move to 150 m from t, and wait for orders (T3)
 swinging     t closed up again -> circle again; at 103 m or more with recoverSec 0 -> charge in line, but at free
              spears only if they could not turn in time: angle off their front - turn * distance / own run >= 0.9 rad
 ```
@@ -1333,7 +1418,7 @@ holdGround(u)                                    first match wins; the action is
   4 counter     not for gunners. The best scoreTarget among the open targets within the leash of u's post -> Attack
                 leash: spears 90, samurai and the vanguard general 150, or 220 from phase 2; x1.25 for the current target
                 circling horse that is out of contact is a target only within 70 m: foot lunges at it, but does not run after it (C9)
-                open: cannot fight, Wavering, recoverSec > 0, in contact, closer than 85, or a samurai sally
+                open: cannot fight, Wavering, recoverSec > 0 or blown, in contact, closer than 85, or a samurai sally
                 sally: u is steady samurai with recoverSec 0 and has local superiority; kept once begun
   5 lead        the vanguard general stands 50 m behind the rearmost steady company of his line
   6 hold post   see below
@@ -1348,7 +1433,7 @@ local superiority   ours  = u + steady Japanese companies (no generals, no remna
 ```text
 no post yet -> post = best ground within 70 m
 pressing = not vanguard, or t > vanguard_hold_sec          (being attacked early does not release the line)
-threatened = a Ming unit able to fight with recoverSec 0 within 170
+threatened = a Ming unit able to fight that may charge (recoverSec 0, not blown) within 170
 pressing and pushed or drawn more than 12 m off the post -> new post exactly here; when coming back from
                                                           a counterattack unthreatened, the best ground within 70 m
 more than 12 m from the post and not threatened -> Move(post)
@@ -1362,7 +1447,8 @@ turn                farther than 300 m from the enemy everyone marches in parall
                     within 300 m is fighting or bracing
 
 ground score at p   0.6 * front + 0.2 * left + 0.2 * right - 0.004 * metres walked, on a 10 m grid
-                    front, left, right: 1 - the paddy and uphill charge factors for a rider 24 m away at 0 and +-1.05 rad
+                    front, left, right: 1 - the charge factors for a rider 24 m away at 0 and +-1.05 rad (T4: mud 0.8 * 0.6 for
+                    shock and speed; below p down to 0.9 * 0.8 by height; above p up to 1.18)
                     gunners add 0.5 * the mean slowing of cavalry over the 100 m in front, less 0.2 for standing in a paddy
                     points are skipped when another post is within 68 m sideways and 36 m in depth, or when the straight way
                     there passes within 50 m of another company; with none left, u stays where it is
@@ -1434,7 +1520,7 @@ scoreTarget(u, m)
   m Wavering          -> s *= 1.6
   m cannot fight      -> s *= (u is shock ? 1.6 : 0.5)
   m is a general      -> s *= (u is shock ? 1.3 : 1.05)
-  m.recoverSec > 0    -> s *= 1.3
+  m.recoverSec > 0 or blown -> s *= 1.3
   u is pike_line and a Japanese gunner able to fight is within 150 of m -> s *= 1.7
 ```
 
@@ -1500,7 +1586,7 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 7. Order indicators for selected units: a dashed line with a small circle at the end for moves, a vermilion arrow for attacks.
 8. Medallions (far view) and status strips (near view): Japanese first, then Ming; see below.
 9. Airborne effects: smoke, debris, muzzle flashes, ripples, click markers, floating text.
-10. Odds preview: a dashed arrow from the selected unit to the target, coloured by verdict (favoured #4f8a4b, even #c9962f, unfavoured #b8402c), with a dark multiplier label "×2.7" beside the target.
+10. Odds preview: a dashed arrow from the selected unit to the target, coloured by verdict (favoured #4f8a4b, even #c9962f, unfavoured #b8402c), with a dark multiplier label "×2.7" beside the target. Where the way crosses a paddy it is drawn in mud brown with a dark edge, here and in the lines of orders under way (T4, `routeLegs`); beside the label stand the signs of the ground at both ends.
 11. Box selection rectangle (screen space).
 12. Interface panels, banners, intro and result overlays (screen space).
 
@@ -1527,6 +1613,9 @@ tile with the type glyph in LXGW WenKai TC) survive only as the small tiles in t
   #4f8a4b, wavering #c9962f, broken #b8402c, routing #857769); small vermilion diamonds above the bars for each momentum
   level; a timer arc at their right end: gold for reforming (denominator 72 when recoverSec > 48, otherwise 48), light
   grey for reloading (denominator type.reload).
+- Horse also shows a stamina bar under the other two (T3: blue when fresh, then paler, ochre, and red), and one small pip per volley, filled
+  while it is left. Drawn signs, not text, tell the ground a company stands on (T4): mud, above, uphill, downhill. Their
+  thresholds are `kMark*` in `Pieces.h`; the unit card's tags use the same function, `groundMarks`.
 - Near view: no medallion; the soldiers and banners show the unit. A hovered or pending unit, a selected unit, or every
   unit while Alt is held shows the same status as a 36-pixel strip centred at least 21 m above the unit centre, clear of
   the banner pole, fading in with the near view.
@@ -1638,6 +1727,14 @@ unchanged: the rules still move units, decide impacts, and count losses.
 - Draw order: base, ground detail, paddy fill, ridges, scars, y-sorted trees, exit, then units. Geometry is built
   once per scenario rebuild; only vertex colours change when the fade changes, with no per-frame allocation.
 
+### Relief and mud (T4)
+
+- Hills carry shading: lit from the upper left, dark to the lower right, following the same height as the rules, with four
+  contour lines. It is part of the base map, so it shows at every zoom.
+- Paddies: hooves throw water and mud instead of dust, from a walk upward, and leave dark prints and rings in the mud
+  (`CombatFx::track`, kept apart from the stains and capped). Impacts in a paddy throw mud, and soldiers of a company in the
+  mud stand looser, by its paddy share.
+
 ### Near-view effects (V8)
 
 - Effects sample `nearBlend(camera.zoom())` at spawn time (0 below 1.8x, 1 above 2.2x). Existing particles keep
@@ -1680,6 +1777,8 @@ Game text is quoted from the zh-Hant string table, with an English gloss.
 | PhaseChanged | Banner with the phase name | drum | Key event; updates the orders text |
 | Reinforcement | Banner 援軍 · 楊元 "reinforcements · Yang Yuan" | drum | Key event |
 | GrandAssault | Floating text 總攻 "general assault" at the commander (indigo, 32) | None | Key event; a different sentence when it fails to launch |
+| OutOfShot | Floating text (own side) | None | Named in the log (T3) |
+| Blown | Floating text (own side) | None | Named in the log (T3) |
 | BattleEnded | Result overlay | None | None |
 
 Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per second, life 0.9–1.5 s; smoke radius 2–6 m, drifting along the facing at 10–14 m/s, life 1.4–3 s; muzzle flash 0.12 s; debris 3–7 pixels, flying out at 60–170, life 0.8–1.3 s; rings growing from 20 to 170 m in radius, life 1.1 s; floating text life 1.5 s, starting at 1.35× scale, with an off-white outline, a fixed screen size (shrinking to 0.75 in the near view so it covers fewer soldiers) and a fixed screen rise of 15 logical pixels per second (the prototype's 18 m/s at 1×), rasterised at its on-screen size in window pixels and scaled into the world, so zooming in never magnifies small glyphs (V10); texts that would overlap are stacked upward in the order they appeared; particle velocity multiplied by 0.4 each second.
@@ -1699,15 +1798,18 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 
 - Top bar: the title 碧蹄館 with the subtitle 萬曆二十一年正月二十七日 · 京畿道 (27th day of the first month, 21st year of Wanli · Gyeonggi Province), phase name, time of day and battlefield clock, start/pause/resume button, speed group, sound toggle, restart.
 - Orders card: the current objective hint (`obj.*`).
-- Command card: with nothing selected, operating hints; with one unit selected, a small counter, the name, the unit type (elite noted), the state, a troop bar "men / maxMen", a morale bar, and tags; with several selected, "N units selected, M men" and a list. Below are the buttons hold, retreat to the north exit, split, join, cancel, and with horse selected the current tactic (C9); split is enabled only when some unit passes canSplit, and join only when joinGroups is non-empty.
-- Tags (in order): charging, breaking away, engaged, attacked on flank or rear (an engaged enemy is not in front of this unit), reforming N s, reloading N s or loaded or cannot fire while marching, momentum ×N, remnant or detachment hint, inspired by a general, in a paddy or on a hill or on the road, current order (target: X, marching, holding).
+- Command card: with nothing selected, operating hints; with one unit selected, a small counter, the name, the unit type (elite noted), the state, a troop bar "men / maxMen", a morale bar, for horse a stamina bar with its tier and the volleys left (T3), and tags; with several selected, "N units selected, M men" and a list. Below are the buttons hold, retreat to the north exit, split, join, cancel, and with horse selected the current tactic (C9); split is enabled only when some unit passes canSplit, and join only when joinGroups is non-empty.
+- Tags (in order): charging, breaking away, engaged, attacked on flank or rear (an engaged enemy is not in front of this unit), reforming N s, reloading N s or loaded or cannot fire while marching, momentum ×N, remnant or detachment hint, inspired by a general, blown (with the stamina it needs), the share in mud, on high ground, uphill or downhill, on the road (T4), current order (target: X, marching, holding).
 - Unit card (V4): with one unit shown, the command card adds a portrait box (72 × 88) and the unit type's description from `desc.type.<unit type id>`, wrapped beside the portrait. The portrait is `assets/textures/portraits/<unit type id>.png` when it exists, scaled to fit; otherwise the unit type's figure from the soldier atlas (facing south, idle) on a paper ground. With nothing selected, left-clicking an enemy inspects it: the card shows that enemy read-only, without order buttons; selecting an own unit, clicking the ground, or Esc ends the inspection.
 - Preview card: appears when an enemy is hovered or pending confirmation and there is a selection. The title is "charge preview · front" or "melee preview · flank" (with "(by X)" for a multi-selection), a large multiplier, a coloured verdict, the modifier list (base values written as numbers, multipliers as "×v", vermilion above 1 and grey-blue below 1), and hints. The melee preview's base value meleePower already includes wavering, reforming, paddy, cavalry tiring, and similar factors; "cavalry tiring in melee" in the list is only an explanation and is not multiplied again.
 - Army cards: Ming "men X / Y · N units able to fight · K units withdrawn" (X includes withdrawn troops); Japanese "men X / Y · N units broken · main body not yet arrived".
-- Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype.
+- Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype, tells the rules of T4, and is hidden when the cards above leave no room for it.
 - Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11, and a hold-Alt line, `ui.help.status`, from V14), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
 - Battle number (G1): 局號 ("battle number") is the battle's seed, shown under the start button and at the top right of the result card. An ordinary start draws one from 1 to 999999 in the presentation layer (`src/app/BattleNumber.h`) and passes it to `Battle`; the simulation's randomness still comes only from that Battle's `tq::Rng`. On the intro card 換一局 ("new number") draws another, and clicking the number lets the player type up to six digits: Enter, Space, or any other control takes it, and Esc or an empty entry keeps the old one. On the result card 再戰 ("fight again") draws a new number and 同局再戰 ("same battle") keeps it; 重開 ("restart") in the top bar also keeps it. Runs with `--seed`, `--replay`, `--script`, `--film`, `--perf`, or `--freeze-at` open on the given seed (default 1), and numbers drawn later in a script repeat from run to run. A replay locks its number, because its orders only fit that battle.
-- Difficulty (G3): three buttons above the start button on the intro card, with a line that states what the grades ask for (from the scenario's `result`). Choosing a level starts the same battle number afresh; it is kept in `settings.txt`. The result card shows the level before the battle number. A replay locks it. Scripts, films, `--perf`, `--freeze-at`, and `--seed` open on normal unless `--difficulty <id>` says otherwise, so they repeat. The intro card is 640 wide, and its touch line is gone: the game has no touch version.
+- Difficulty (G3): three buttons above the start button on the intro card, with a line that states what the grades ask for (from the scenario's `result`). Choosing a level starts the same battle number afresh; it is kept in `settings.txt`. The result card shows the level before the battle number. A replay locks it. Scripts, films, `--perf`, `--freeze-at`, and `--seed` open on normal unless `--difficulty <id>` says otherwise, so they repeat. The intro card is 640 wide, and its touch line is gone: the game has no touch version. Since T5 a line under the buttons says what the chosen level changes and that the grades are the same on all of them, and the card is as tall as its text.
+- Withdrawal readout (T5): from phase 2, with the commander selected or the pointer on the exit, a line under the exit says what
+  leaving now would bring: the share saved, how many of the companies able to fight are near enough to follow, and the grade. A
+  faint dashed circle shows the 260 m within which they do. All of it comes from `Battle::withdrawalNow()`.
 - Banners: large text with a subtitle, fading in, staying about 2.5 seconds, and fading out; while paused, 暫停中 ("paused") is shown above the battlefield.
 
 ### Audio
@@ -1759,7 +1861,7 @@ Whether the rules port is right is decided by the expected values in this chapte
 
 ### Formula expectations
 
-Setup: the Byeokjegwan map; the defender at (700, 470) facing north, `reloadSec = 0`, `stillSec = 16`; the attacker in front at (700, 440) facing south, on the flank at (660, 470) facing east, behind at (700, 500) facing north, all on open ground. Unless noted, full strength, Steady, `predict = true`. Tolerance ±0.001.
+Setup: the Byeokjegwan map without its hills (since T4 hills reach these places); the defender at (700, 470) facing north, `reloadSec = 0`, `stillSec = 16`; the attacker in front at (700, 440) facing south, on the flank at (660, 470) facing east, behind at (700, 500) facing north, all on open ground. Unless noted, full strength, fresh, Steady, at the full run. Tolerance ±0.001.
 
 | Id | Impact (chargeCalc) | Expected |
 | --- | --- | --- |
@@ -1775,10 +1877,8 @@ Setup: the Byeokjegwan map; the defender at (700, 470) facing north, `reloadSec 
 | C10 | Retainers men = 200 → arquebusiers | 1.8856 |
 | C11 | Samurai momentum = 2 → retainers, front | 1.32 |
 | C12 | Commander's guard → main body commander | 1.0435 |
-| C13 | Retainers in a paddy (300, 400) → arquebusiers on a hill (300, 440) | 1.0667 |
-| C14 | Retainers on open ground (560, 900) → arquebusiers on a hill (560, 985) | 2.1333 |
-| C15 | Retainers → Routing arquebusiers | 6.902 |
-| C16 | Retainers speed = 4.375, predict = false | 1.3333 |
+| C13 | Retainers → Routing arquebusiers | 6.902 |
+| C14 | Retainers speed = 4.375 | 1.3333 |
 
 | Id | Melee (meleeCalc, not clamped) | Expected |
 | --- | --- | --- |
@@ -1802,7 +1902,7 @@ Other single checks:
 
 ### Duel scenarios
 
-Use a test map without terrain (880 × 1100, `tests/data/scenarios/duel_flat.json`) with only the two duelling units and a Li Rusong holding at (100, 60) facing south (so the battle does not end early), and the scenario flow disabled. The defender is at (440, 700) facing north, `reloadSec = 0`, `stillSec = 16`; the attacker receives Attack on tick 1. The AI is disabled except in D7. The prototype was run 40 times for each, with these results:
+Use a test map without terrain (880 × 1100, `tests/data/scenarios/duel_flat.json`) with only the two duelling units and a Li Rusong holding at (100, 60) facing south (so the battle does not end early), and the scenario flow disabled. The defender is at (440, 700) facing north, `reloadSec = 0`, `stillSec = 16`; the attacker receives Attack on tick 1. The AI is disabled except in D7. The prototype was run 40 times for each, with these results. The new riding (T2) keeps all of them within the tolerances except the D7 multiplier, which is now ×2.99:
 
 | Id | Setup | Prototype result |
 | --- | --- | --- |
@@ -1812,7 +1912,7 @@ Use a test map without terrain (880 × 1100, `tests/data/scenarios/duel_flat.jso
 | D4 | Retainers at (160, 700) facing east hit the spears' flank, 300 ticks | Impact ×2.23 at tick 47, breakthrough; retainers left with 397 men and morale 94 |
 | D5 | Retainers attack samurai head-on, 600 ticks | Impact ×1.54 at tick 50 without a breakthrough; after the melee the samurai break at ticks 135–140; retainers left with about 321 men, not broken |
 | D6 | Liaodong cavalry at (440, 600) with recoverSec = 400 (cannot charge) engage spears; retainers at (150, 700) hold facing east and switch to attack at tick 61, 300 ticks | Flank impact ×2.32–3.70 at tick 110 and the spears break on the spot; the Liaodong cavalry also break in every run in the frontal melee |
-| D7 | Same as D1 but with AI on; after the arquebusiers break the retainers Move to (440, 150), 900 ticks | Impact ×3.14 at tick 47 (driven by the AI the arquebusiers had moved forward and were not formed); remnants gather by themselves and start merging at ticks 245–270; at the end they form one unit of 343 men, able to fight |
+| D7 | Same as D1 but with AI on; after the arquebusiers break the retainers Move to (440, 150), 900 ticks | Impact ×3.14, since T2 ×2.99, at tick 47 (driven by the AI the arquebusiers had moved forward and were not formed); remnants gather by themselves and start merging at ticks 245–270; at the end they form one unit of 343 men, able to fight |
 
 Acceptance: first impact tick ±2, multiplier ±0.05; whether there is a breakthrough and whether the attacker breaks matches the prototype; break tick ±10; troops ±3%; D7 merge tick ±20. The D1 arquebusier remnants are also held to ±3% of the 222–227 above. Run 10 seeds; it passes only if all of them meet these. After aligning the random numbers of `add()`, the remnants for seeds 3, 6, 8, and 9 are 218.8–221.9.
 
@@ -1836,7 +1936,7 @@ The prototype ran 100 battles for each (seeds 1–100) with its official floatin
 | Japanese units broken (25% / median / 75%) | 0 / 1 / 1 | 2 / 3 / 3 |
 | Impacts (25% / median / 75%) | 4 / 5 / 6 | 9 / 10 / 13 |
 
-The port's 100 battles on the same seeds:
+The port's 100 battles on the same seeds, before the refinement cards (commit 121e901):
 
 | Metric | passive port | scripted port |
 | --- | --- | --- |
@@ -1847,7 +1947,7 @@ The port's 100 battles on the same seeds:
 | Median impacts | 5 | 10 |
 | Median share of troops withdrawn | 0 | 0.249 |
 
-The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 800, so phase 2 can land on any tick between 1000 and 1800. Acceptance (each policy separately):
+The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 800, so phase 2 can land on any tick between 1000 and 1800. Acceptance then (each policy separately):
 
 - Win rate and share of battles with the commander fallen within 15 percentage points of the prototype.
 - End tick, Japanese units broken, impacts: the port's median falls between the prototype's 25% and 75% quantiles.
@@ -1868,7 +1968,7 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 | wait | pursue | 0 / 3 / 8 / 89 | 1615 | 0.00 | 964 | 422 |
 | wait | terrain | 0 / 0 / 100 / 0 | 1800 | 0.26 | 1164 | 277 |
 
-`tests/parity/baseline.cpp` checks both: `pursue` against the prototype, and `terrain` against its own record (scripted wins and commander fallen within 15 points, fewer Japanese losses than `pursue` under scripted and raid, and a median share saved below 0.35 for wait).
+These two tables are the record from before the refinement cards; the next section has the numbers that hold now.
 
 **Difficulty and grades (G3).** One more policy, `skirmish`, plays as a careful player might: wedge charges at the weakest
 target, tired companies rest behind the line, everyone leaves soon after the way out opens, and the commander goes last.
@@ -1882,9 +1982,32 @@ Seeds 1 to 300, `terrain`, share of decisive / minor / pyrrhic / defeat in perce
 | wait | 0 / 4 / 96 / 0 | 0 / 0 / 100 / 0 | 0 / 2 / 96 / 3 |
 | passive | 0 / 15 / 26 / 59 | 0 / 4 / 67 / 29 | 0 / 3 / 68 / 29 |
 
-So every grade can be reached and the thresholds stay as they were. Two things to know: withdrawing without a fight is a
-pyrrhic victory almost always, and an army given no orders at all does worse on easy than on normal. The slow
-baseline checks that `skirmish` meets all four grades on normal and that both it and `scripted` do worse level by level.
+So every grade could be reached. Two things to know: withdrawing without a fight is a pyrrhic victory almost always, and an
+army given no orders at all does worse on easy than on normal.
+
+**After the refinement cards (T1 to T4).** Seeds 1 to 100, recorded on 2026-12-23, decisive / minor / pyrrhic / defeat in
+percent. `skirmish` was tuned again for the new rules, since a wedge now costs more wind than it is worth to it: it charges in
+line and rests companies below 23 stamina. The decisive grade asks for 5 broken units instead of 6.
+
+| Policy (`terrain`) | easy | normal | hard |
+| --- | --- | --- | --- |
+| skirmish | 47 / 50 / 3 / 0 | 13 / 81 / 4 / 2 | 7 / 75 / 9 / 9 |
+| scripted | 0 / 69 / 4 / 27 | 0 / 45 / 6 / 49 | 0 / 24 / 20 / 56 |
+| raid | 0 / 46 / 34 / 20 | 0 / 25 / 52 / 23 | 0 / 22 / 50 / 28 |
+| wait | 0 / 1 / 99 / 0 | 0 / 1 / 99 / 0 | 0 / 1 / 97 / 2 |
+| passive | 0 / 17 / 13 / 70 | 0 / 0 / 85 / 15 | 0 / 0 / 85 / 15 |
+
+| Normal, `terrain`, medians | Impacts by Ming | Volleys | Companies out of shot | Times blown | Phase 3 reached | Yang Yuan came |
+| --- | --- | --- | --- | --- | --- | --- |
+| skirmish | 17 | 11 | 3 | 11 | 4% | 59% |
+| raid | 14 | 9 | 3 | 7 | 11% | 20% |
+
+Under `pursue`, normal: passive 0 / 0 / 0 / 100, scripted 0 / 39 / 29 / 32, raid 4 / 52 / 26 / 18.
+
+`tests/parity/baseline.cpp` checks this record: under `pursue` passive and scripted wins and commanders fallen within 15 points,
+and the medians of end tick, broken units, impacts, and share saved; under `terrain` the same 15 points for scripted, fewer
+Japanese losses than `pursue` under scripted, a smaller share saved than `pursue` under raid, and a median share saved below 0.35
+for wait; `skirmish` meets all four grades on normal; and both it and `scripted` do worse level by level.
 
 ### Replays and determinism
 
@@ -1900,11 +2023,11 @@ tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted
             [--events-out trace.jsonl]
 ```
 
-One CSV row per battle: seed, policy, end\_tick, end\_kind, grade, saved\_rate, warn\_tick, phase2\_tick, phase3\_tick, reinforce\_tick, ming\_lost, jp\_lost, ming\_broken, jp\_broken, impacts, best\_impact, events. At the end it prints the 5%, median, and 95% of each column and the outcome counts. A battle not finished after `--max-ticks` is recorded as timeout. The CI smoke test runs seeds 1, 2, and 3 with the scripted policy: no crash, no timeout, at least one Impact, every unit field always finite, each battle under 10 seconds.
+One CSV row per battle: seed, policy, end\_tick, end\_kind, grade, saved\_rate, warn\_tick, phase2\_tick, phase3\_tick, reinforce\_tick, ming\_lost, jp\_lost, ming\_broken, jp\_broken, impacts, best\_impact, events, and from T3 ming\_impacts, volleys, out\_of\_shot, blown. At the end it prints the 5%, median, and 95% of each column and the outcome counts. A battle not finished after `--max-ticks` is recorded as timeout. The CI smoke test runs seeds 1, 2, and 3 with the scripted policy: no crash, no timeout, at least one Impact, every unit field always finite, each battle under 10 seconds.
 
 ### Generating new expectations from the prototype
 
-When new comparison data is needed, copy the prototype (do not commit changes to it), make two changes, and open it with Playwright's Chromium. Note that the prototype works internally in game seconds and pixels per game second, so values read from it must be converted with the table in "Rule spec".
+Since T2 the prototype no longer predicts whole battles or anything that rides; it still answers for formulas and for foot on open ground. When new comparison data is needed, copy the prototype (do not commit changes to it), make two changes, and open it with Playwright's Chromium. Note that the prototype works internally in game seconds and pixels per game second, so values read from it must be converted with the table in "Rule spec".
 
 ```js
 // 1. In step(), change the two accumulators to integer ticks, matching this spec
@@ -1926,7 +2049,7 @@ tq_headless --scenario byeokjegwan --seed 1 --runs 1 --policy passive --events-o
 node tools/parity/compare.mjs proto.jsonl port.jsonl
 ```
 
-Seeds 1–30 with both policies have been compared tick by tick. The first divergence is always floating point, and the port was not changed:
+Seeds 1–30 with both policies were compared tick by tick, on the rules up to commit 121e901. The first divergence is always floating point, and the port was not changed:
 
 - The separating axis uses float32, the prototype JS float64. Overlapping remnants can pick different axes. In passive seed 1 at tick 761, the knockback speeds of the three groups of the Liaodong Center still agree, but positions differ by about 15 m. scripted shows the same difference at tick 60, after the first scattering.
 - Break timer. In float32, 9.6 − 12×0.8 < 0, so the 12th decrement enters routing; in JS, 1.2 − 12×0.1 is still a tiny positive number and it takes the 13th. The state difference is visible at tick 71 in scripted and tick 772 in passive.
@@ -1985,6 +2108,11 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | G1 | A new battle every time: battle numbers | V15 | M6 |
 | G2 | Version 0.2.0, compile database, frame rate on a real graphics card | G1 | M6 |
 | G3 | Difficulty levels and a check of the grading, after the enemy AI change | G1 | M6 |
+| T1 | Half the pace, and a 4x speed | G3 | M6 |
+| T2 | Riding: way gathered, turns that cost, braking | T1 | M6 |
+| T3 | Shot and stamina | T2 | M6 |
+| T4 | Hills and paddies: rules by degree, and their look | T2 | M6 |
+| T5 | Withdrawal readout, difficulty line, intro card | G3 | M6 |
 | G4 | Main menu and full settings | G1 | M6 |
 | G5 | Playable tutorial | G4 | M6 |
 | G6 | Music | G1 | M6 |
@@ -2385,6 +2513,20 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   level is harder than the last under `skirmish` and `scripted`.
 - Status: done, waiting for the author's play. The numbers are data and easy to change.
 
+### T1 to T5 Refinement after ten battles of play
+
+The author played ten battles of G3 and sent one brief; these cards are its parts. One pull request, one commit or more a card.
+
+- T1: `time_scale` 8 to 4, and a 4x speed (key 4). `--time-scale 8` plays at the old pace. The rules do not see it.
+- T2: horse gathers way along one curve without a jump at the start of a charge; turning, mud, and slopes take real speed;
+  a halt takes ground; only the enemy stops horses dead. The preview rides the way to the target.
+- T3: 3 volleys for the retainers and the general, 2 for the Liaodong horse, shared by charge and circling; stamina with four
+  tiers; both in the state hash, the preview, the AI, and the headless policies.
+- T4: ground by share and height by degree, for speed, charge, melee, and shooting; and their look on the map and the cards.
+- T5: what leaving now would bring; the difficulty line; an intro card that fits its text.
+- Acceptance: the tests in `tests/core/riding.cpp`, the re-recorded baselines, and the author's play.
+- Rules: "Terrain", "Unit movement", "Shot and stamina", "Impact", "Combat resolution", and "Odds preview" in the Rule spec.
+
 ## Glossary
 
 Code, docs, and PRs use the terms in this table.
@@ -2453,12 +2595,12 @@ When an agent runs into one of these questions it continues with the "default" a
 | Official title | Decided: Afterglow: Imjin 1593 (Traditional Chinese 餘暉：壬辰 1593); code keeps the codename Tieqi | Decided |
 | SFML version | Decided: SFML 3.1.0, recorded in an ADR by B0 | Decided |
 | Simplified or Traditional Chinese in the game | Decided: always Traditional (zh-Hant), with counter glyphs Traditional in all three languages; title fonts switched to LXGW WenKai TC, which covers Traditional characters | Decided |
-| Pace and map scale | time\_scale 8, matching the prototype; once playable, try 4–6 and a larger 2–3 km map. Changing time\_scale does not affect balance; changing map scale needs retuning | After M2 playtesting |
+| Pace and map scale | Pace decided: time\_scale 4 (T1, 2026-12-23). A larger 2–3 km map stays open and needs retuning | Map: open |
 | Balance | Prototype starting values. In the scripted baseline Li Rusong falls in half the battles, which may be too hard, but values do not change before P1 parity passes | After M2 playtesting |
-| Fatigue system | Not in the demo; only cavalry tiring in melee | After the demo |
+| Fatigue system | Decided: stamina for horse, with limited three-eyed shot (T3). Foot has none | Decided |
 | Fog of war | Not in the demo | After the demo |
 | Camera zoom and pan | Decided: V1, wheel 1× to 4× (12× from V15), middle or right drag, Home resets; V11 adds W A S D and arrow keys, select-all moves to Ctrl+A, and the battle opens on a near view | Decided |
-| AI difficulty | One level only | After the demo |
+| AI difficulty | Decided: three levels (G3) | Decided |
 | Historical check of troops and terrain | Values marked provisional; the intro overlay keeps the prototype's note | Before the demo package |
 | Joseon land perspective | Not in the demo; naval battles to be discussed later | After the demo |
 | Korean and English title fonts | Decided: ko and en titles, banners, and floating text use their own body with SFML Bold; counter glyphs still use LXGW WenKai TC. Nanum Brush Script remains only a later candidate and is not used now | Decided |
@@ -2504,5 +2646,5 @@ Documentation only; no code or `data/` changes until it is scheduled.
 - Every value is tuned with 50 headless battles before it is fixed: compare the outcome distribution before and
   after, and how many rounds of charge, breakaway, re-form, and charge again jiading and liaodong each complete. The
   100-battle baseline in CI stays as it is and is re-recorded by the usual rules when this is implemented.
-- Once implemented, the rules part ways with the prototype and the tick-by-tick comparison no longer applies. Before
-  implementing, tag and archive the current rules and update the rule spec first.
+- Once implemented, the rules part ways with the prototype and the tick-by-tick comparison no longer applies. Since T2 that
+  has already happened; the rules that match the prototype are commit 121e901.
