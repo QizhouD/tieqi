@@ -19,6 +19,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 
@@ -54,6 +55,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     : root_(std::move(root)), settingsFile_(executableDir / "settings.txt") {
     std::uint64_t seed = options.seed;
     bool ai = true;
+    std::string difficulty = options.difficulty;
     if (!options.replay.empty()) {
         Replay replay = loadReplay(options.replay);
         if (!options.scenarioSet) {
@@ -63,6 +65,9 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
             seed = replay.seed;
         }
         ai = replay.ai;
+        if (difficulty.empty()) {
+            difficulty = replay.difficulty;
+        }
         replaying_ = true;
         replay_ = std::move(replay.commands);
         std::stable_sort(replay_.begin(), replay_.end(),
@@ -77,6 +82,8 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     }
 
     data_ = loadGameData(root_ / "data", options.scenario + ".json");
+    writtenDefs_ = data_.defs;
+    writtenScenario_ = data_.scenario;
     en_ = loadStrings(root_ / "data" / "strings" / "en.json", &data_.zhHant);
     if (options.timeScale) {
         data_.config.timeScale = *options.timeScale;
@@ -92,6 +99,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     if (saved.load(settingsFile_)) {
         language_ = shippedLanguage(saved.language);
         reducedMotion_ = saved.reducedMotion;
+        savedDifficulty_ = saved.difficulty;
         audio_.setMasterVolume(saved.volume);
         const auto &speeds = data_.config.playerSpeeds;
         if (std::find(speeds.begin(), speeds.end(), saved.speed) != speeds.end()) {
@@ -103,6 +111,14 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
     }
     audio_.setMuted(!data_.config.sound || audio_.masterVolume() <= 0.f);
     audio_.loadDefaults(root_ / "assets" / "audio");
+
+    if (!difficulty.empty()) {
+        if (!useDifficulty(difficulty)) {
+            throw std::runtime_error("unknown difficulty: " + difficulty);
+        }
+    } else if (!opensOnGivenNumber(options)) {
+        useDifficulty(savedDifficulty_);
+    }
 
     seed_ = seed;
     aiEnabled_ = ai;
@@ -165,6 +181,7 @@ void App::saveSettings() const {
     saved.volume = audio_.masterVolume();
     saved.speed = speed_;
     saved.reducedMotion = reducedMotion_;
+    saved.difficulty = savedDifficulty_;
     saved.save(settingsFile_);
 }
 
@@ -329,6 +346,9 @@ void App::drawFrame() {
     frame.soldierAtlas = &soldierAtlas_.texture();
     frame.battleNumber = seed_;
     frame.numberLocked = replaying_;
+    frame.difficulties = &data_.scenario.difficulties;
+    frame.difficulty = difficulty_;
+    frame.grades = &data_.scenario.result;
     if (numberEntry_.active()) {
         frame.numberTyped = numberEntry_.digits();
     }
@@ -369,6 +389,16 @@ void App::applyHud(HudAction action) {
         return;
     }
     commitNumber();
+    if (action == HudAction::Difficulty0 || action == HudAction::Difficulty1 || action == HudAction::Difficulty2) {
+        const std::size_t index = action == HudAction::Difficulty0 ? 0 : action == HudAction::Difficulty1 ? 1 : 2;
+        const std::vector<DifficultyDef> &levels = writtenScenario_.difficulties;
+        if (index < levels.size() && useDifficulty(levels[index].id)) {
+            savedDifficulty_ = difficulty_;
+            saveSettings();
+            restart();
+        }
+        return;
+    }
     if (action == HudAction::ToggleRun) {
         toggleRunning(running_, *battle_);
         return;
@@ -427,6 +457,20 @@ void App::applyHud(HudAction action) {
     for (Command &command : effect.commands) {
         issue(std::move(command));
     }
+}
+
+bool App::useDifficulty(const std::string &id) {
+    const DifficultyDef *level = findDifficulty(writtenScenario_, id);
+    if (level == nullptr && id != kNormalDifficulty) {
+        return false;
+    }
+    data_.defs = writtenDefs_;
+    data_.scenario = writtenScenario_;
+    if (level != nullptr) {
+        applyDifficulty(data_.defs, data_.scenario, *level);
+    }
+    difficulty_ = id;
+    return true;
 }
 
 void App::playNumber(std::uint64_t number) {
@@ -573,6 +617,7 @@ void App::applyDev(dev::DevRequests requests) {
         replay.scenario = data_.scenario.id;
         replay.seed = seed_;
         replay.ai = aiEnabled_;
+        replay.difficulty = difficulty_;
         replay.commands = recorded_;
         try {
             saveReplay(*requests.save, replay);
@@ -587,6 +632,10 @@ void App::applyDev(dev::DevRequests requests) {
             Replay replay = loadReplay(*requests.load);
             if (replay.scenario != data_.scenario.id) {
                 dev_.setStatus("replay is for scenario " + replay.scenario + ", not " + data_.scenario.id);
+                return;
+            }
+            if (!useDifficulty(replay.difficulty)) {
+                dev_.setStatus("unknown difficulty " + replay.difficulty);
                 return;
             }
             seed_ = replay.seed;

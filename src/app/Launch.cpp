@@ -70,6 +70,8 @@ LaunchOptions parseLaunch(int argc, char **argv) {
             } else {
                 throw std::runtime_error("start view is not overview or opening: " + text);
             }
+        } else if (arg == "--difficulty") {
+            options.difficulty = requireValue(argc, argv, i);
         } else if (arg == "--perf") {
             options.perf = true;
         } else if (arg == "--freeze-at") {

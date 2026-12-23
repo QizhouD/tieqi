@@ -776,6 +776,13 @@ std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTab
     return names;
 }
 
+std::string gradeHint(const StringTable &strings, const ResultDef &grades) {
+    const auto percent = [](float rate) { return std::to_string(std::lround(rate * 100.f)); };
+    return fill(strings.text("ui.grade_hint"), {{"decisive", percent(grades.decisiveRate)},
+                                                {"broken", std::to_string(grades.decisiveEnemyBroken)},
+                                                {"minor", percent(grades.minorRate)}});
+}
+
 EndCard formatEnd(const StringTable &strings, const BattleResult &result, const BattleStats &stats, float enlistedMing,
                   float battleSeconds, const std::vector<std::string> &followers,
                   const std::vector<LogEntry> &important) {

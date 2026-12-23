@@ -15,6 +15,8 @@ struct LaunchOptions {
     std::string scenario = "byeokjegwan";
     std::uint64_t seed = 1;
     std::optional<float> timeScale;
+    // Empty: the saved choice, or normal for runs that must repeat (G3).
+    std::string difficulty;
     std::filesystem::path replay;
     std::filesystem::path script;
     std::filesystem::path dataRoot;

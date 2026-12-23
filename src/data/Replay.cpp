@@ -142,6 +142,7 @@ void saveReplay(const std::filesystem::path &path, const Replay &replay) {
     root["scenario"] = replay.scenario;
     root["seed"] = replay.seed;
     root["ai"] = replay.ai;
+    root["difficulty"] = replay.difficulty;
     root["commands"] = std::move(commands);
     std::ofstream out(path, std::ios::binary);
     if (!out) {
@@ -168,7 +169,7 @@ Replay loadReplay(const std::filesystem::path &path) {
     for (auto it = root.begin(); it != root.end(); ++it) {
         const std::string key = it.key();
         if (key != "schema" && key != "version" && key != "build" && key != "scenario" && key != "seed" &&
-            key != "ai" && key != "commands") {
+            key != "ai" && key != "difficulty" && key != "commands") {
             fail(file, "unknown field " + key);
         }
     }
@@ -190,6 +191,12 @@ Replay loadReplay(const std::filesystem::path &path) {
     replay.scenario = root["scenario"].get<std::string>();
     replay.seed = root["seed"].get<std::uint64_t>();
     replay.ai = root["ai"].get<bool>();
+    if (root.contains("difficulty")) {
+        if (!root["difficulty"].is_string()) {
+            fail(file, "difficulty must be a string");
+        }
+        replay.difficulty = root["difficulty"].get<std::string>();
+    }
     for (const Json &item : root["commands"]) {
         if (!item.is_object() || !item.contains("tick") || !item["tick"].is_number_unsigned() ||
             !item.contains("type") || !item["type"].is_string() || !item.contains("units") ||

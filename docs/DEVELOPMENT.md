@@ -248,7 +248,7 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
   Build Tools; without it MSVC stays in the installed language and header changes may not trigger rebuilds.
 - Demo package (R1, Windows only): `cmake --preset release`, then `cmake --build --preset release --target package_demo`. The output is `build/release/dist/Afterglow-Imjin-1593-demo-<version>-win64.zip` and a folder of the same name; it stays local and is not published as a GitHub Release. The version is the VERSION of the top-level `project()` (currently 0.2.0) and is also written into replays. The packaging script `cmake/PackageDemo.cmake` first checks that the executable contains no ImGui and uses `dumpbin /dependents` to check that it depends only on system DLLs (it fails on MSVCP, VCRUNTIME, ucrtbase, or api-ms-win-crt), then adds `tieqi.exe`, `data/`, `assets/` (with the fonts and OFL licenses), `AI_ASSETS.md`, the Traditional Chinese and English `README.txt` (source `docs/demo/README.txt`, with `@VERSION@` replaced by the version and CRLF line endings), and `THIRD_PARTY_NOTICES.txt`. The third-party notices cover SFML, FreeType, HarfBuzz, SheenBidi, libogg, libvorbis, libFLAC, miniaudio, and nlohmann/json, with the full license texts and versions taken from the sources this build actually fetched.
 - After building, `data/` and `assets/` are copied next to the executable. The program looks for the resource root in this order: the `--data-root` command-line option, the current directory if it contains `data/`, and finally the executable's directory (following the framework's `chdirToAssets` idea).
-- `tieqi` command-line options: `--scenario <id>`, `--seed <n>`, `--time-scale <x>`, `--replay <file>`, `--script <file>` (scripted input and screenshots, as in the framework), `--data-root <dir>`, `--perf`, `--freeze-at <tick>`, `--dump-atlas <file>` (writes the placeholder soldier atlas and exits). `--perf` removes the frame rate cap, starts the battle automatically at 2× speed, runs to the result, prints a report, and exits. The report gives the mean, p95, and maximum frame time (milliseconds), the number of frames over 16.7 ms and the five slowest of them with their place in the run, the graphics card and OpenGL version, the window size, the starting view, and the game version; it goes to standard output and to `perf.txt` beside the executable. A software renderer is marked as such, because its frame times say nothing about a graphics card. `--start-view overview` measures the whole map instead of the near opening view. `--freeze-at` stops advancing the simulation once it reaches that tick while rendering continues, which makes scripted screenshots easy; when given together with `--perf`, the freeze is ignored. Script lines are `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`, and also `<seconds> resize <width> <height>`. An explicit `--scenario` or `--seed` overrides the field of the same name in a replay. Script timing starts at the first frame, not when the script is loaded.
+- `tieqi` command-line options: `--scenario <id>`, `--seed <n>`, `--time-scale <x>`, `--difficulty <id>`, `--replay <file>`, `--script <file>` (scripted input and screenshots, as in the framework), `--data-root <dir>`, `--perf`, `--freeze-at <tick>`, `--dump-atlas <file>` (writes the placeholder soldier atlas and exits). `--perf` removes the frame rate cap, starts the battle automatically at 2× speed, runs to the result, prints a report, and exits. The report gives the mean, p95, and maximum frame time (milliseconds), the number of frames over 16.7 ms and the five slowest of them with their place in the run, the graphics card and OpenGL version, the window size, the starting view, and the game version; it goes to standard output and to `perf.txt` beside the executable. A software renderer is marked as such, because its frame times say nothing about a graphics card. `--start-view overview` measures the whole map instead of the near opening view. `--freeze-at` stops advancing the simulation once it reaches that tick while rendering continues, which makes scripted screenshots easy; when given together with `--perf`, the freeze is ignored. Script lines are `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`, and also `<seconds> resize <width> <height>`. An explicit `--scenario` or `--seed` overrides the field of the same name in a replay. Script timing starts at the first frame, not when the script is loaded.
 
 ### CI
 
@@ -916,6 +916,21 @@ results
   victory: field cleared, or rate >= 0.6 and Japanese units broken >= 6 -> major victory; rate >= 0.35 -> minor victory; otherwise costly victory
 ```
 
+### Difficulty
+
+A level of difficulty (G3) changes the definitions a battle is built from, before it starts (`src/core/defs/Difficulty.h`).
+The rules, the dice, the Ming army, and the grade thresholds are the same on every level. Byeokjegwan has three:
+
+| Level | Japanese morale | The vanguard starts to press, unless provoked earlier |
+| --- | --- | --- |
+| easy | -8 | after 360 s |
+| normal | as written | after 360 s |
+| hard | +8 | after 160 s |
+
+Morale is the lever because it is the one that works: 20% fewer or 15% more Japanese troops left the results as they
+were (losses and power are relative to a unit's size), and earlier or later wings and reinforcements mattered little to a
+player who leaves in time. A replay records its level; one without the field was fought on normal.
+
 ### Odds preview
 
 The preview calls the same functions as actual resolution; only the impact speed is taken as full speed.
@@ -1097,6 +1112,7 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
 - `deployment`: the units at the start; array order is UnitId order.
 - `groups`: groups of units spawned as phases advance and when reinforcements arrive; units start at `spawn`, are entering, and march to `rally`.
 - `flow`, `ai`, `result`: scenario flow, the AI's scenario parameters, and grade thresholds; see "Rule spec" and "AI spec" for their meaning.
+- `difficulties` (optional, G3): the levels of difficulty, in the order shown. Each has an `id`, a `name_key`, and what it changes from the scenario as written: `enemy_morale` (added to the base morale of every Japanese unit type, kept between 1 and 100) and `vanguard_delay_sec` (added to `vanguard_hold_sec`, never below 0). A level with id `normal` is required and changes nothing. See "Difficulty" in the Rule spec.
 - `opening_view` (optional, V11): where the camera opens, `zoom` (1 to 4) and `focus` (a world point in metres inside the map, the centre of the battlefield view). Presentation only: it is loaded into `GameData`, not the core `ScenarioDef`. Without it the app fits the player's units; see "Window and layout".
 
 ```jsonc
@@ -1209,6 +1225,7 @@ Replays are written by `tq_data`, so the headless tool and tests can round-trip 
   "scenario": "byeokjegwan",
   "seed": 1,
   "ai": true,
+  "difficulty": "normal",
   "commands": [
     { "tick": 1, "type": "attack", "units": ["liaodong_right"], "target": "van_teppo_right" },
     { "tick": 301, "type": "attack", "units": ["jiading_right"], "target": "van_samurai" }
@@ -1690,6 +1707,7 @@ Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per se
 - Battle log card: newest first, at most 90 entries, with mm:ss timestamps and key events highlighted. The terrain legend card follows the prototype.
 - Intro overlay: historical background, cavalry essentials, controls (with a camera line, `ui.help.camera`, from V11, and a hold-Alt line, `ui.help.status`, from V14), and the start button, with text from the prototype, except that "reforms in about 6 seconds" is phrased in battlefield seconds. Result overlay: the grade in large text, "battle report · lasted mm:ss", a description of the result, five statistics (troops withdrawn, Ming casualties, Japanese casualties, Japanese units broken, highest impact), the last 7 key events, a historical note, and a play again button.
 - Battle number (G1): 局號 ("battle number") is the battle's seed, shown under the start button and at the top right of the result card. An ordinary start draws one from 1 to 999999 in the presentation layer (`src/app/BattleNumber.h`) and passes it to `Battle`; the simulation's randomness still comes only from that Battle's `tq::Rng`. On the intro card 換一局 ("new number") draws another, and clicking the number lets the player type up to six digits: Enter, Space, or any other control takes it, and Esc or an empty entry keeps the old one. On the result card 再戰 ("fight again") draws a new number and 同局再戰 ("same battle") keeps it; 重開 ("restart") in the top bar also keeps it. Runs with `--seed`, `--replay`, `--script`, `--film`, `--perf`, or `--freeze-at` open on the given seed (default 1), and numbers drawn later in a script repeat from run to run. A replay locks its number, because its orders only fit that battle.
+- Difficulty (G3): three buttons above the start button on the intro card, with a line that states what the grades ask for (from the scenario's `result`). Choosing a level starts the same battle number afresh; it is kept in `settings.txt`. The result card shows the level before the battle number. A replay locks it. Scripts, films, `--perf`, `--freeze-at`, and `--seed` open on normal unless `--difficulty <id>` says otherwise, so they repeat. The intro card is 640 wide, and its touch line is gone: the game has no touch version.
 - Banners: large text with a subtitle, fading in, staying about 2.5 seconds, and fading out; while paused, 暫停中 ("paused") is shown above the battlefield.
 
 ### Audio
@@ -1724,7 +1742,7 @@ While the battle is paused the loops fade out, wind excepted.
 
 - With `reduced_motion` on there is no screen shake, hit-stop is fixed at 40 ms, and banners slow down.
 - Every state has text (state tags, tags) besides colour, so nothing is conveyed by colour alone.
-- Settings are saved with the framework's SaveData: language, volume, speed, reduced\_motion, written to `settings.txt` next to the executable. Without the file, `config.json` is used.
+- Settings are saved with the framework's SaveData: language, volume, speed, reduced\_motion, difficulty, written to `settings.txt` next to the executable. Without the file, `config.json` is used.
 - Settings card (L1): the top bar gains a 設定 ("settings") button to the left of 重開 ("restart"); clicking it opens a settings card in the centre of the screen with a language choice (three buttons, each showing that language's own name `lang.self` in its own font) and a reduced\_motion toggle, closed by 關閉 ("close") or by clicking outside the card. Changes take effect immediately and are written to `settings.txt`; `--script` runs do not write the file. Switching language updates the window title and redraws the base map in the new language (place names are baked into the base map texture); battle log entries already written keep their original language, and new entries use the new one.
 
 ## Tests and acceptance
@@ -1852,6 +1870,22 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 
 `tests/parity/baseline.cpp` checks both: `pursue` against the prototype, and `terrain` against its own record (scripted wins and commander fallen within 15 points, fewer Japanese losses than `pursue` under scripted and raid, and a median share saved below 0.35 for wait).
 
+**Difficulty and grades (G3).** One more policy, `skirmish`, plays as a careful player might: wedge charges at the weakest
+target, tired companies rest behind the line, everyone leaves soon after the way out opens, and the commander goes last.
+Seeds 1 to 300, `terrain`, share of decisive / minor / pyrrhic / defeat in percent:
+
+| Policy | easy | normal | hard |
+| --- | --- | --- | --- |
+| skirmish | 46 / 45 / 7 / 2 | 24 / 54 / 17 / 5 | 7 / 71 / 19 / 4 |
+| scripted | 0 / 88 / 8 / 4 | 0 / 55 / 22 / 24 | 0 / 31 / 29 / 40 |
+| raid | 0 / 41 / 52 / 7 | 0 / 45 / 48 / 7 | 0 / 40 / 48 / 13 |
+| wait | 0 / 4 / 96 / 0 | 0 / 0 / 100 / 0 | 0 / 2 / 96 / 3 |
+| passive | 0 / 15 / 26 / 59 | 0 / 4 / 67 / 29 | 0 / 3 / 68 / 29 |
+
+So every grade can be reached and the thresholds stay as they were. Two things to know: withdrawing without a fight is a
+pyrrhic victory almost always, and an army given no orders at all does worse on easy than on normal. The slow
+baseline checks that `skirmish` meets all four grades on normal and that both it and `scripted` do worse level by level.
+
 ### Replays and determinism
 
 - State hash: FNV-1a over the raw bytes of every field of every unit in UnitId order. Running the same seed and command sequence for 3000 ticks twice gives identical hashes on every tick; a different seed must differ on some tick.
@@ -1862,7 +1896,7 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 
 ```text
 tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted
-            [--no-ai] [--doctrine pursue|terrain] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]
+            [--no-ai] [--doctrine pursue|terrain] [--difficulty easy|normal|hard] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]
             [--events-out trace.jsonl]
 ```
 
@@ -2340,6 +2374,16 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   views. Three frames of each run were over 16.7 ms, the longest about 100 ms. The report did not place them then; in a
   run on a software renderer the two slowest frames are the last (the result card) and the first (loading), which is the
   likely explanation.
+
+### G3 Difficulty and grades
+
+- Why: the battle had one level, and in 1,200 headless battles with the old policies nobody ever won decisively, so it was not
+  known whether the grade could be reached. The player was never told what a grade asks for.
+- Do: three levels as data in the scenario; the choice on the intro card, saved and written into replays; the grade line; the
+  `skirmish` policy and `--difficulty` for headless runs.
+- Acceptance: normal is the battle as it was (the recorded baselines do not move); every grade is reachable on normal; each
+  level is harder than the last under `skirmish` and `scripted`.
+- Status: done, waiting for the author's play. The numbers are data and easy to change.
 
 ## Glossary
 

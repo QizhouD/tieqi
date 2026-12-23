@@ -328,3 +328,13 @@ TEST_CASE("an inspected enemy shows what it is doing") {
         CHECK(tag.text != data.zhHant.text("tag.hold"));
     }
 }
+
+TEST_CASE("the grade hint tells the scenario's own thresholds") {
+    StringTable table;
+    table.entries["ui.grade_hint"] = "{decisive} {broken} {minor}";
+    ResultDef grades;
+    grades.decisiveRate = 0.6f;
+    grades.decisiveEnemyBroken = 6;
+    grades.minorRate = 0.35f;
+    CHECK(gradeHint(table, grades) == "60 6 35");
+}

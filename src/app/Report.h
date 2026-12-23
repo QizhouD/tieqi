@@ -143,6 +143,8 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
 ArmyCard armyCard(const StringTable &strings, const Battle &battle);
 
 std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings, const ExitDef &exit);
+// What the grades ask for, with the scenario's own thresholds.
+std::string gradeHint(const StringTable &strings, const ResultDef &grades);
 EndCard formatEnd(const StringTable &strings, const BattleResult &result, const BattleStats &stats, float enlistedMing,
                   float battleSeconds, const std::vector<std::string> &followers,
                   const std::vector<LogEntry> &important);
