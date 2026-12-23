@@ -6,7 +6,7 @@
       "name_key": "type.jiading", "glyph_key": "glyph.cavalry",
       "men": 400, "walk": 4.25, "run": 8.75, "turn": 0.225,
       "impact": 1.6, "melee": 1.05, "defense": 1.0, "armor": 0.8, "morale": 90,
-      "frontage": 60, "depth": 24,
+      "frontage": 60, "depth": 24, "ammo": 3,
       "traits": ["three_eyed_gun", "elite"]
     },
     "liaodong": {
@@ -14,7 +14,7 @@
       "name_key": "type.liaodong", "glyph_key": "glyph.cavalry",
       "men": 500, "walk": 4.5, "run": 8.5, "turn": 0.25,
       "impact": 1.15, "melee": 0.85, "defense": 0.85, "armor": 1.0, "morale": 72,
-      "frontage": 64, "depth": 24,
+      "frontage": 64, "depth": 24, "ammo": 2,
       "traits": ["three_eyed_gun"]
     },
     "lirusong": {
@@ -22,7 +22,7 @@
       "name_key": "type.lirusong", "glyph_key": "glyph.li",
       "men": 200, "walk": 4.25, "run": 8.25, "turn": 0.275,
       "impact": 1.2, "melee": 1.15, "defense": 1.1, "armor": 0.7, "morale": 95,
-      "frontage": 40, "depth": 20, "aura": 170,
+      "frontage": 40, "depth": 20, "aura": 170, "ammo": 3,
       "traits": ["three_eyed_gun", "general"]
     },
     "teppo": {

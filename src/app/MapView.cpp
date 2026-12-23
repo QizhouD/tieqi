@@ -2,6 +2,7 @@
 
 #include "app/TextCache.h"
 #include "app/Viewport.h"
+#include "core/rules/Terrain.h"
 
 #include <SFML/Graphics/ConvexShape.hpp>
 #include <SFML/Graphics/Image.hpp>
@@ -164,6 +165,41 @@ void drawDashed(sf::RenderTarget &target, const std::vector<Vec2> &pts, float on
     }
 }
 
+// Light from the north-west on a dome: a pale lit side, a dark side that falls into a shadow at the foot. Strong enough
+// to read as height at every zoom.
+void appendRelief(sf::RenderTarget &target, const Ellipse &hill) {
+    constexpr int kSpokes = 64;
+    constexpr int kRings = 14;
+    constexpr float kReach = 1.08f;
+    const auto shade = [](float r, float angle) {
+        // The dome is steepest near the foot; the shade fades to nothing just outside it.
+        const float steep = std::sin(std::clamp(r, 0.f, 1.f) * kPi * 0.62f);
+        const float foot = std::clamp((kReach - r) / (kReach - 0.92f), 0.f, 1.f);
+        const float light = std::cos(angle + kPi * 0.75f) * steep * foot;
+        return light > 0.f ? rgba(255, 248, 222, light * 0.5f) : rgba(30, 42, 38, -light * 0.46f);
+    };
+    const auto at = [&](float r, float angle) {
+        return sf::Vector2f{hill.cx + std::cos(angle) * hill.rx * r, hill.cy + std::sin(angle) * hill.ry * r};
+    };
+    sf::VertexArray tris(sf::PrimitiveType::Triangles);
+    for (int ring = 0; ring < kRings; ++ring) {
+        const float inner = kReach * static_cast<float>(ring) / kRings;
+        const float outer = kReach * static_cast<float>(ring + 1) / kRings;
+        for (int spoke = 0; spoke < kSpokes; ++spoke) {
+            const float a = 2.f * kPi * static_cast<float>(spoke) / kSpokes;
+            const float b = 2.f * kPi * static_cast<float>(spoke + 1) / kSpokes;
+            const sf::Vertex corners[4] = {{at(inner, a), shade(inner, a)},
+                                           {at(outer, a), shade(outer, a)},
+                                           {at(outer, b), shade(outer, b)},
+                                           {at(inner, b), shade(inner, b)}};
+            for (const int index : {0, 1, 2, 0, 2, 3}) {
+                tris.append(corners[index]);
+            }
+        }
+    }
+    target.draw(tris);
+}
+
 enum class Baseline { Alphabetic, Middle };
 
 void drawLabel(sf::RenderTarget &target, const sf::Font &font, std::string_view text, float size, Vec2 pos,
@@ -314,9 +350,10 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
             sprite.setColor(rgba(50, 94, 126, 0.32f));
             base_.draw(sprite, states);
         }
-        for (const float k : {0.95f, 0.72f, 0.48f}) {
-            const sf::Color stroke = rgba(42, 34, 27, 0.2f + 0.12f * (1.f - k));
-            sf::VertexArray contour(sf::PrimitiveType::Lines);
+        appendRelief(base_, hill);
+        for (const float k : {0.96f, 0.74f, 0.52f, 0.3f}) {
+            const sf::Color stroke = rgba(42, 34, 27, 0.34f + 0.2f * (1.f - k));
+            sf::VertexArray contour(sf::PrimitiveType::Triangles);
             float a = rng() * kPi * 2.f;
             const float end = a + kPi * 2.f;
             while (a < end) {
@@ -328,7 +365,7 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
                     const sf::Vector2f p{hill.cx + std::cos(t) * hill.rx * k * jj,
                                          hill.cy + std::sin(t) * hill.ry * k * jj};
                     if (!first) {
-                        appendLine(contour, prev, p, stroke);
+                        appendStrip(contour, {{prev.x, prev.y}, {p.x, p.y}}, 0.9f, stroke);
                     }
                     prev = p;
                     first = false;
@@ -431,7 +468,9 @@ void MapView::addScar(Vec2 pos, float ratio) {
         const float px = pos.x + (unit(scarRng_) - 0.5f) * 20.f;
         const float py = pos.y + (unit(scarRng_) - 0.5f) * 14.f;
         const float rr = 6.f + unit(scarRng_) * 8.f * std::min(2.f, ratio);
-        drawBlob(scars_, blob_, {px, py}, rr, rgba(92, 62, 36, 0.08f));
+        // Churned paddy mud stays much darker than scuffed earth.
+        const bool wet = terrainAt(map_, {px, py}) == Terrain::Paddy;
+        drawBlob(scars_, blob_, {px, py}, rr, wet ? rgba(52, 40, 24, 0.22f) : rgba(92, 62, 36, 0.08f));
     }
     scars_.display();
 }

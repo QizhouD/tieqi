@@ -243,9 +243,9 @@ void readTraits(const Json &json, const std::string &pointer, UnitType &unit, co
 UnitType readUnit(const std::string &id, const Json &json, const std::string &pointer, const StringTable *zh,
                   const Reader &reader) {
     requireObject(json, pointer, reader);
-    rejectUnknown(json, pointer, reader, {"side",     "class", "ai_role", "name_key", "glyph_key", "men",   "walk",
-                                          "run",      "turn",  "impact",  "melee",    "defense",   "armor", "morale",
-                                          "frontage", "depth", "range",   "reload",   "aura",      "traits"});
+    rejectUnknown(json, pointer, reader, {"side",     "class", "ai_role", "name_key", "glyph_key", "men",    "walk",
+                                          "run",      "turn",  "impact",  "melee",    "defense",   "armor",  "morale",
+                                          "frontage", "depth", "range",   "reload",   "aura",      "traits", "ammo"});
     UnitType unit;
     unit.id = id;
     unit.side = readSide(fieldString(json, pointer, "side", reader), child(pointer, "side"), reader);
@@ -302,6 +302,12 @@ UnitType readUnit(const std::string &id, const Json &json, const std::string &po
     }
     const Json *traits = findField(json, pointer, "traits", true, reader);
     readTraits(*traits, child(pointer, "traits"), unit, reader);
+    if (unit.threeEyedGun) {
+        unit.ammo = fieldInt(json, pointer, "ammo", reader);
+        greaterThanZero(unit.ammo, child(pointer, "ammo"), reader);
+    } else if (json.contains("ammo")) {
+        reader.fail(child(pointer, "ammo"), "only a unit with three_eyed_gun can have ammo");
+    }
     if (unit.general) {
         if (!json.contains("aura")) {
             reader.fail(pointer, "a general must have aura");

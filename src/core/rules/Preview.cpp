@@ -3,6 +3,7 @@
 #include "core/math/Geometry.h"
 #include "core/rules/Combat.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace tq {
@@ -55,11 +56,16 @@ void addChargeMods(Preview &preview, const ChargeDetail &detail) {
     } else if (detail.gunMul == kChargeUnformedMul) {
         addMod(preview, ModKind::Unformed, detail.gunMul);
     }
-    if (detail.paddy) {
-        addMod(preview, ModKind::Paddy, kChargePaddy);
+    if (detail.paddy < 1.f) {
+        addMod(preview, ModKind::Paddy, detail.paddy);
     }
-    if (detail.uphill) {
-        addMod(preview, ModKind::Uphill, kChargeUphill);
+    if (detail.height < kModHeightLow) {
+        addMod(preview, ModKind::Uphill, detail.height);
+    } else if (detail.height > kModHeightHigh) {
+        addMod(preview, ModKind::Downhill, detail.height);
+    }
+    if (detail.wind < 1.f) {
+        addMod(preview, ModKind::Wind, detail.wind);
     }
     if (detail.pikeFront) {
         addMod(preview, ModKind::Pike, detail.pikeMul);
@@ -83,17 +89,66 @@ void addChargeMods(Preview &preview, const ChargeDetail &detail) {
 
 } // namespace
 
+Unit arrivalOf(const Battle &battle, const Unit &attacker, const Unit &target) {
+    const MapDef &map = battle.scenario().map;
+    const UnitType &type = battle.typeOf(attacker);
+    const bool cavalry = type.cls == UnitClass::Cavalry;
+    const float reach = cavalry ? kCavalryChargeMeters : kInfantryChargeMeters;
+    const Obb mark = obb(target.pos, target.facing, target.depth, target.frontage, kContactInflate);
+    Unit unit = attacker;
+    // The same steps as Battle::moveUnit takes for an attack order.
+    for (int tick = 0; tick < kPreviewTicks; ++tick) {
+        if (sat(obb(unit.pos, unit.facing, unit.depth, unit.frontage, kContactInflate), mark)) {
+            break;
+        }
+        const Vec2 delta = target.pos - unit.pos;
+        const float gap = lengthOf(delta);
+        const Ground ground = battle.groundOf(unit);
+        const float slope = slopeAlong(map, unit.pos, unit.facing);
+        if (cavalry) {
+            const float change = breathRate(type, unit.speed, false, ground, slope) * kTickSeconds;
+            unit.stamina = std::clamp(unit.stamina + change, 0.f, kStaminaMax);
+            unit.blown = windOf(unit) == Wind::Exhausted && unit.stamina < kStaminaReady;
+        }
+        unit.recoverSec = std::max(0.f, unit.recoverSec - kTickSeconds);
+        const bool charge =
+            type.run > 0.f &&
+            (unit.charging ? gap < reach * kChargeKeep : readyToCharge(unit) && gap > kChargeMinMeters && gap < reach);
+        if (charge && !unit.charging) {
+            unit.runDist = 0.f;
+        }
+        unit.charging = charge;
+        const float want = std::atan2(delta.y, delta.x);
+        unit.facing = turnToward(unit.facing, want, type.turn * (charge ? kChargeTurn : 1.f) * kTickSeconds);
+        const float run = type.run * (cavalry ? windRun(windOf(unit)) : 1.f);
+        const float pace = (charge ? run : type.walk) * alignOf(type.cls, std::fabs(angDiff(want, unit.facing)));
+        unit.speed = rideSpeed(type, unit.speed, pace, charge, ground, slope);
+        unit.pos = unit.pos + Vec2{std::cos(unit.facing), std::sin(unit.facing)} * (unit.speed * kTickSeconds);
+        unit.runDist += charge ? unit.speed * kTickSeconds : 0.f;
+    }
+    return unit;
+}
+
 Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) {
     const Unit &attacker = battle.unit(attackerId);
     const Unit &target = battle.unit(targetId);
     const UnitType &attackerType = battle.typeOf(attacker);
     const UnitType &targetType = battle.typeOf(target);
     const float distance = lengthOf(target.pos - attacker.pos);
-    const bool canCharge = attackerType.run > 0.f && attacker.recoverSec <= 0.f && distance > kChargeMinMeters;
+    Unit planned = arrivalOf(battle, attacker, target);
+    const bool mayCharge = attackerType.run > 0.f && readyToCharge(attacker) && distance > kChargeMinMeters;
+    // Riders who cannot get up to speed only push into the melee.
+    const bool canCharge = mayCharge && planned.charging && fastEnough(planned, attackerType);
 
     Preview preview;
     if (attackerType.run > 0.f && attacker.recoverSec > 0.f) {
         preview.notes.push_back(NoteKind::Recovering);
+    }
+    if (attackerType.run > 0.f && attacker.blown) {
+        preview.notes.push_back(NoteKind::Blown);
+    }
+    if (mayCharge && !canCharge) {
+        preview.notes.push_back(NoteKind::TooSlow);
     }
     if (attackerType.run > 0.f && distance <= kChargeMinMeters) {
         preview.notes.push_back(NoteKind::TooClose);
@@ -124,11 +179,14 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
     if (attacker.state == UnitState::Wavering) {
         preview.notes.push_back(NoteKind::OwnWavering);
     }
+    if (attackerType.threeEyedGun && attacker.ammo <= 0) {
+        preview.notes.push_back(NoteKind::NoShot);
+    }
 
     preview.side = facedSide(target, attacker.pos);
     if (!canCharge) {
-        const MeleeDetail detail = meleeCalc(attacker, attackerType, target, targetType, battle.terrainAt(attacker.pos),
-                                             battle.terrainAt(target.pos));
+        const MeleeDetail detail =
+            meleeCalc(attacker, attackerType, target, targetType, battle.groundOf(planned), battle.groundOf(target));
         preview.kind = Preview::Kind::Melee;
         preview.ratio = detail.ratio;
         preview.side = detail.side;
@@ -141,6 +199,9 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
         }
         if (detail.power != 1.f) {
             addMod(preview, ModKind::Melee, detail.power);
+        }
+        if (detail.height > 1.f) {
+            addMod(preview, ModKind::HighGround, detail.height);
         }
         if (detail.pair < 1.f) {
             addMod(preview, ModKind::PikeWall, detail.pair);
@@ -159,7 +220,6 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
         return preview;
     }
     const Tactic plan = battle.planAttack(attackerId, targetId);
-    Unit planned = attacker;
     if (plan == Tactic::Wedge) {
         planned.formation = Formation::Wedge;
         planned.formSec = 0.f;
@@ -167,8 +227,8 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
     } else if (plan == Tactic::Circle) {
         preview.notes.insert(preview.notes.begin(), NoteKind::Circle);
     }
-    const ChargeDetail detail = chargeCalc(planned, attackerType, target, targetType, battle.terrainAt(attacker.pos),
-                                           battle.terrainAt(target.pos), true);
+    const ChargeDetail detail =
+        chargeCalc(planned, attackerType, target, targetType, battle.groundOf(planned), battle.groundOf(target));
     preview.kind = Preview::Kind::Charge;
     preview.ratio = detail.ratio;
     preview.side = detail.side;

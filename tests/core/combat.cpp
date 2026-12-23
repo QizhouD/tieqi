@@ -64,12 +64,12 @@ void parkOthers(Battle &battle, UnitId first, UnitId second) {
     }
 }
 
-float ratio(Battle &battle, UnitId attacker, UnitId target, bool predict = true) {
-    const Unit &a = battle.unit(attacker);
+// Charged at the full run, or at the speed given.
+float ratio(Battle &battle, UnitId attacker, UnitId target, float speed = -1.f) {
+    Unit a = battle.unit(attacker);
     const Unit &t = battle.unit(target);
-    return chargeCalc(a, battle.typeOf(a), t, battle.typeOf(t), battle.terrainAt(a.pos), battle.terrainAt(t.pos),
-                      predict)
-        .ratio;
+    a.speed = speed < 0.f ? battle.typeOf(a).run : speed;
+    return chargeCalc(a, battle.typeOf(a), t, battle.typeOf(t), battle.groundOf(a), battle.groundOf(t)).ratio;
 }
 
 } // namespace
@@ -78,18 +78,19 @@ TEST_CASE("fastEnough uses both boundaries") {
     Unit unit;
     UnitType type;
     type.run = 8.75f;
-    unit.speed = 0.7f * 8.75f;
+    unit.speed = kFastEnoughSpeed * 8.75f;
     unit.runDist = 35.f;
     CHECK(fastEnough(unit, type));
-    unit.speed = std::nextafter(0.7f * 8.75f, 0.f);
+    unit.speed = std::nextafter(kFastEnoughSpeed * 8.75f, 0.f);
     CHECK_FALSE(fastEnough(unit, type));
-    unit.speed = 0.7f * 8.75f;
+    unit.speed = kFastEnoughSpeed * 8.75f;
     unit.runDist = std::nextafter(35.f, 0.f);
     CHECK_FALSE(fastEnough(unit, type));
 }
 
-TEST_CASE("charge ratios C1 through C16") {
-    const GameData data = byeokjegwan();
+TEST_CASE("charge ratios C1 through C14, on level ground") {
+    GameData data = byeokjegwan();
+    data.scenario.map.hills.clear();
     Battle battle(data.defs, data.scenario, 1);
     Unit &jiading = testing::BattleAccess::unit(battle, 1);
     Unit &liaodong = testing::BattleAccess::unit(battle, 3);
@@ -113,7 +114,9 @@ TEST_CASE("charge ratios C1 through C16") {
     place(jiading, {700.f, 400.f}, kSouth);
     const Preview front = previewAttack(battle, 1, 7);
     CHECK(front.kind == Preview::Kind::Charge);
-    CHECK(near(front.ratio, 2.6667f));
+    // The forecast allows only the speed that seventy metres give.
+    CHECK(front.ratio < 2.6667f);
+    CHECK(front.ratio > 2.6667f * kFastEnoughSpeed);
     CHECK(front.verdict == Verdict::Breaks);
 
     teppo.reloadSec = 40.f;
@@ -157,25 +160,75 @@ TEST_CASE("charge ratios C1 through C16") {
     place(rusong, {700.f, 440.f}, kSouth);
     CHECK(near(ratio(battle, 0, 10), 1.0435f));
 
-    place(jiading, {300.f, 400.f}, kSouth);
-    place(teppo, {300.f, 440.f}, kNorth);
-    CHECK(near(ratio(battle, 1, 7), 1.0667f));
-    place(jiading, {560.f, 900.f}, kSouth);
-    place(teppo, {560.f, 985.f}, kNorth);
-    CHECK(near(ratio(battle, 1, 7), 2.1333f));
-
     place(teppo, {700.f, 470.f}, kNorth);
     place(jiading, {700.f, 440.f}, kSouth);
     teppo.state = UnitState::Routing;
     CHECK(near(ratio(battle, 1, 7), 6.902f));
     teppo.state = UnitState::Steady;
 
-    jiading.speed = 4.375f;
-    CHECK(near(ratio(battle, 1, 7, false), 1.3333f));
+    CHECK(near(ratio(battle, 1, 7, 4.375f), 1.3333f));
+}
+
+TEST_CASE("mud and height weigh on a charge by how much of the company they reach") {
+    GameData data = byeokjegwan();
+    data.scenario.map.hills.clear();
+    data.scenario.map.paddies.clear();
+    Battle battle(data.defs, data.scenario, 1);
+    Unit rider = battle.unit(1);
+    const Unit guns = battle.unit(7);
+    rider.speed = battle.typeOf(rider).run;
+    const auto ratioOn = [&](const Ground &from, const Ground &to) {
+        return chargeCalc(rider, battle.typeOf(rider), guns, battle.typeOf(guns), from, to).ratio;
+    };
+    const float level = ratioOn({}, {});
+    Ground mud;
+    mud.paddy = 1.f;
+    Ground edge;
+    edge.paddy = 1.f / 3.f;
+    CHECK(ratioOn(mud, {}) == doctest::Approx(level * kChargePaddy));
+    CHECK(ratioOn({}, mud) == doctest::Approx(level * kChargePaddy));
+    CHECK(ratioOn(edge, {}) == doctest::Approx(level * (1.f + (kChargePaddy - 1.f) / 3.f)));
+    Ground high;
+    high.height = kHeightFull;
+    Ground half;
+    half.height = kHeightFull * 0.5f;
+    CHECK(ratioOn(high, {}) == doctest::Approx(level * kChargeDownhill));
+    CHECK(ratioOn({}, high) == doctest::Approx(level * kChargeUphill));
+    CHECK(ratioOn(half, {}) == doctest::Approx(level * (1.f + (kChargeDownhill - 1.f) * 0.5f)));
+    CHECK(ratioOn(high, high) == doctest::Approx(level));
+}
+
+TEST_CASE("tired horses run slower, strike softer, and blown ones cannot charge") {
+    const GameData data = byeokjegwan();
+    Battle battle(data.defs, data.scenario, 1);
+    Unit rider = battle.unit(1);
+    const Unit guns = battle.unit(7);
+    rider.speed = battle.typeOf(rider).run;
+    const auto ratioAt = [&](float stamina) {
+        rider.stamina = stamina;
+        return chargeCalc(rider, battle.typeOf(rider), guns, battle.typeOf(guns), {}, {}).ratio;
+    };
+    const float fresh = ratioAt(kStaminaMax);
+    CHECK(ratioAt(kStaminaWinded) == doctest::Approx(fresh));
+    CHECK(ratioAt(kStaminaWinded - 1.f) == doctest::Approx(fresh * kWindedCharge));
+    CHECK(ratioAt(kStaminaTired - 1.f) == doctest::Approx(fresh * kTiredCharge));
+    CHECK(ratioAt(kStaminaExhausted - 1.f) == doctest::Approx(fresh * kExhaustedCharge));
+    CHECK(windOf(rider) == Wind::Exhausted);
+    rider.recoverSec = 0.f;
+    rider.stamina = kStaminaReady - 1.f;
+    rider.blown = true;
+    CHECK_FALSE(readyToCharge(rider));
+    CHECK(windOf(rider) == Wind::Exhausted); // until it has its wind back
+    rider.blown = false;
+    CHECK(readyToCharge(rider));
+    CHECK(windRun(Wind::Fresh) == 1.f);
+    CHECK(windRun(Wind::Exhausted) < windRun(Wind::Tired));
+    CHECK(windMelee(Wind::Exhausted) < windMelee(Wind::Tired));
 }
 
 TEST_CASE("impact applies the C2 charge result") {
-    const GameData data = byeokjegwan();
+    GameData data = byeokjegwan();
+    data.scenario.map.hills.clear();
     Battle battle(data.defs, data.scenario, 1);
     Unit &jiading = testing::BattleAccess::unit(battle, 1);
     Unit &teppo = testing::BattleAccess::unit(battle, 7);
@@ -267,9 +320,10 @@ TEST_CASE("three-eyed volley fires inside 62 meters") {
     jiading.charging = true;
     jiading.speed = 0.f;
     jiading.runDist = 0.f;
-    jiading.volleyDone = false;
+    const int ammo = jiading.ammo;
     battle.step();
-    CHECK(jiading.volleyDone);
+    CHECK(jiading.ammo == ammo - 1);
+    CHECK(jiading.reloadSec == kThreeEyedReloadSec);
     CHECK(near(teppo.men, 492.5f));
     CHECK(near(teppo.morale, 58.f));
     bool found = false;

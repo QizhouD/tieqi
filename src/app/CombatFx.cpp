@@ -1,5 +1,7 @@
 #include "app/CombatFx.h"
 
+#include "core/rules/Terrain.h"
+
 #include <SFML/Graphics/BlendMode.hpp>
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderStates.hpp>
@@ -20,6 +22,9 @@ constexpr int kGlowCell = 8;
 constexpr int kFlashCell = 9;
 constexpr int kStreakCell = 10;
 constexpr int kSolidCell = 11;
+constexpr int kRingCell = 12;
+// Seconds a ring on the water takes to spread and fade.
+constexpr float kRingSec = 1.1f;
 // A light breeze carries the smoke, metres per show second.
 constexpr Vec2 kWind{2.6f, -0.9f};
 constexpr float kGravity = 26.f;
@@ -58,7 +63,7 @@ float billow(float x, float y, int seed) {
 
 // White with premultiplied alpha; billows also carry their own light and shade.
 sf::Image makeSheet() {
-    sf::Image image({static_cast<unsigned>(kCell * kColumns), static_cast<unsigned>(kCell * 3)},
+    sf::Image image({static_cast<unsigned>(kCell * kColumns), static_cast<unsigned>(kCell * 4)},
                     sf::Color::Transparent);
     const auto put = [&](int cell, int x, int y, float light, float alpha) {
         const float a = std::clamp(alpha, 0.f, 1.f);
@@ -101,6 +106,9 @@ sf::Image makeSheet() {
             const float across = std::abs(v) / 0.09f;
             put(kStreakCell, x, y, 1.f, std::max(0.f, 1.f - across) * std::max(0.f, 1.f - std::abs(u)) * 1.6f);
             put(kSolidCell, x, y, 1.f, 1.f);
+            const float edge = std::max(std::max(0.f, 1.f - std::abs(r - 0.86f) / 0.09f),
+                                        0.6f * std::max(0.f, 1.f - std::abs(r - 0.5f) / 0.07f));
+            put(kRingCell, x, y, 1.f, edge);
         }
     }
     return image;
@@ -146,6 +154,8 @@ void CombatFx::clear() {
     particles_.clear();
     stains_.clear();
     oldestStain_ = 0;
+    tracks_.clear();
+    oldestTrack_ = 0;
 }
 
 float CombatFx::next() {
@@ -166,6 +176,41 @@ void CombatFx::stain(const Stain &stain) {
     }
     stains_[oldestStain_] = stain;
     oldestStain_ = (oldestStain_ + 1) % kMaxStains;
+}
+
+void CombatFx::track(const Track &track) {
+    if (tracks_.size() < kMaxTracks) {
+        tracks_.push_back(track);
+        return;
+    }
+    tracks_[oldestTrack_] = track;
+    oldestTrack_ = (oldestTrack_ + 1) % kMaxTracks;
+}
+
+bool CombatFx::wet(Vec2 at) const {
+    return std::any_of(paddies_.begin(), paddies_.end(), [&](const Aabb &box) { return contains(box, at); });
+}
+
+void CombatFx::splash(Vec2 at, Vec2 vel, int count, float power, float wait) {
+    for (int i = 0; i < count; ++i) {
+        const float angle = next() * kTau;
+        Particle drop;
+        drop.look = next() < 0.55f ? Look::Water : Look::Mud;
+        drop.pos = at + Vec2{between(-0.6f, 0.6f), between(-0.4f, 0.4f)};
+        drop.vel = vel + Vec2{std::cos(angle), std::sin(angle) * 0.6f} * (between(1.5f, 6.f) * power);
+        drop.up = 0.2f;
+        drop.rise = between(5.f, 13.f) * std::sqrt(power);
+        drop.wait = wait;
+        drop.life = 1.4f;
+        drop.size = between(0.16f, 0.42f) * power;
+        add(drop);
+    }
+    Track ring;
+    ring.ring = true;
+    ring.pos = at;
+    ring.size = between(1.8f, 3.f) * power;
+    ring.age = -wait;
+    track(ring);
 }
 
 void CombatFx::shot(const SoldierCue &cue) {
@@ -271,6 +316,10 @@ void CombatFx::blood(const SoldierCue &cue, int count) {
 }
 
 void CombatFx::dust(Vec2 at, Vec2 vel, int count, float size, float alpha, float wait) {
+    if (wet(at)) {
+        splash(at, vel, count * 3, std::min(1.3f, 0.6f + size * 0.25f), wait);
+        return;
+    }
     for (int i = 0; i < count; ++i) {
         Particle puff;
         puff.look = Look::Dust;
@@ -290,7 +339,8 @@ void CombatFx::dust(Vec2 at, Vec2 vel, int count, float size, float alpha, float
     }
 }
 
-void CombatFx::onTick(const SoldierLayer &soldiers, const std::vector<SoldierPose> &poses) {
+void CombatFx::onTick(const SoldierLayer &soldiers, const std::vector<SoldierPose> &poses, const MapDef &map) {
+    paddies_ = map.paddies;
     for (const SoldierCue &cue : soldiers.cues()) {
         switch (cue.type) {
         case SoldierCue::Type::Shot:
@@ -351,13 +401,30 @@ void CombatFx::onTick(const SoldierLayer &soldiers, const std::vector<SoldierPos
         }
         }
     }
-    // Hooves throw up the dry winter road and fields.
+    // Hooves throw up the dry winter road and fields, and churn the paddies into dark mud.
     for (const SoldierPose &pose : poses) {
         const bool horse = mountedFigure(pose.figure) || pose.figure == Figure::Horse;
-        if (!horse || pose.speed < 3.f || pose.alpha < 0.5f || next() > std::min(0.75f, pose.speed * 0.075f)) {
+        if (!horse || pose.alpha < 0.5f || pose.speed < 0.6f) {
             continue;
         }
         const Vec2 dir{std::cos(pose.facing), std::sin(pose.facing)};
+        // Even a walk churns the mud; dry ground dusts only under faster horses.
+        if (wet(pose.pos)) {
+            if (next() > std::min(0.8f, 0.25f + pose.speed * 0.1f)) {
+                continue;
+            }
+            splash(pose.pos - dir * 1.6f, dir * -2.f, 5, std::min(1.2f, 0.5f + pose.speed * 0.08f), next() * 0.1f);
+            Track churned;
+            churned.pos = pose.pos - dir * between(0.4f, 2.f) + Vec2{-dir.y, dir.x} * between(-0.7f, 0.7f);
+            churned.size = between(1.1f, 2.f);
+            churned.angle = pose.facing;
+            churned.cell = static_cast<int>(next() * 4.f) % 4;
+            track(churned);
+            continue;
+        }
+        if (pose.speed < 3.f || next() > std::min(0.75f, pose.speed * 0.075f)) {
+            continue;
+        }
         dust(pose.pos - dir * 2.4f, dir * -3.f, 1, between(1.4f, 2.4f), 0.42f, next() * 0.1f);
         if (next() < 0.3f) {
             Particle clod;
@@ -383,7 +450,8 @@ void CombatFx::update(float dt) {
             continue;
         }
         particle.age += dt;
-        const bool falling = particle.look == Look::Spark || particle.look == Look::Drop || particle.look == Look::Clod;
+        const bool falling = particle.look == Look::Spark || particle.look == Look::Drop ||
+                             particle.look == Look::Clod || particle.look == Look::Water || particle.look == Look::Mud;
         if (falling) {
             particle.rise -= kGravity * dt;
         } else {
@@ -411,10 +479,27 @@ void CombatFx::update(float dt) {
     for (Stain &mark : stains_) {
         mark.age += dt;
     }
+    for (Track &mark : tracks_) {
+        mark.age += dt;
+    }
 }
 
 void CombatFx::drawGround(sf::RenderTarget &target, float opacity) const {
     tris_.clear();
+    for (const Track &mark : tracks_) {
+        if (mark.age < 0.f) {
+            continue;
+        }
+        if (!mark.ring) {
+            quad(tris_, mark.pos, mark.size * 1.3f, mark.size, mark.angle, kStainRow + mark.cell,
+                 tint(0.23f, 0.18f, 0.11f, 0.5f * opacity));
+        } else if (mark.age < kRingSec) {
+            const float t = mark.age / kRingSec;
+            const float size = mark.size * (0.25f + 0.75f * std::sqrt(t));
+            quad(tris_, mark.pos, size, size * kFigureGround, 0.f, kRingCell,
+                 tint(0.93f, 0.95f, 0.9f, 0.6f * (1.f - t) * opacity));
+        }
+    }
     for (const Stain &mark : stains_) {
         if (mark.age < 0.f) {
             continue;
@@ -469,6 +554,17 @@ void CombatFx::drawAir(sf::RenderTarget &target, float opacity) const {
                  tint(0.6f, 0.06f, 0.04f, opacity));
             quad(tris_, at, particle.size * 0.6f, particle.size * 0.6f, 0.f, kGlowCell,
                  tint(0.5f, 0.04f, 0.03f, opacity));
+            break;
+        }
+        case Look::Water:
+        case Look::Mud: {
+            const bool water = particle.look == Look::Water;
+            const float speed = std::hypot(particle.vel.x, particle.vel.y - particle.rise);
+            quad(tris_, at, particle.size * (1.2f + 0.05f * speed), particle.size,
+                 std::atan2(particle.vel.y - particle.rise, particle.vel.x), kGlowCell,
+                 water ? tint(0.84f, 0.89f, 0.88f, 0.95f * opacity) : tint(0.26f, 0.2f, 0.13f, opacity));
+            quad(tris_, at, particle.size * 0.5f, particle.size * 0.5f, 0.f, kGlowCell,
+                 water ? tint(1.f, 1.f, 0.98f, opacity) : tint(0.2f, 0.15f, 0.1f, opacity));
             break;
         }
         case Look::Clod:

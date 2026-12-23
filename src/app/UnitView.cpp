@@ -4,6 +4,7 @@
 #include "app/Pieces.h"
 #include "app/TextCache.h"
 #include "core/rules/Preview.h"
+#include "core/rules/Terrain.h"
 
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
@@ -240,12 +241,103 @@ void appendRing(sf::VertexArray &tris, Vec2 centre, float radius, float thicknes
     }
 }
 
-// Troop and morale bars, momentum diamonds above them, and the timer arc at their right end. width and the
-// anchor (the top-left of the bars) are in world units; sizes in pixels are divided by sc.
-void appendStatus(sf::VertexArray &tris, const Unit &unit, const UnitType &type, Vec2 anchor, float width, float sc,
-                  float opacity) {
+// Drawn signs for the ground, readable without any language: ripples for mud, a peak for high ground, an arrowhead up
+// or down for the slope.
+enum class GroundSign : std::uint8_t { Mud, Above, Uphill, Downhill };
+
+sf::Color signColor(GroundSign sign) {
+    switch (sign) {
+    case GroundSign::Mud:
+        return paint(kMudInk);
+    case GroundSign::Above:
+        return rgba(134, 173, 128, 1.f);
+    case GroundSign::Uphill:
+        return rgba(138, 160, 184, 1.f);
+    case GroundSign::Downhill:
+        return rgba(221, 98, 73, 1.f);
+    }
+    return paint(kMudInk);
+}
+
+std::vector<GroundSign> groundSigns(const GroundMarks &marks) {
+    std::vector<GroundSign> signs;
+    if (marks.mud) {
+        signs.push_back(GroundSign::Mud);
+    }
+    if (marks.above) {
+        signs.push_back(GroundSign::Above);
+    }
+    if (marks.uphill) {
+        signs.push_back(GroundSign::Uphill);
+    }
+    if (marks.downhill) {
+        signs.push_back(GroundSign::Downhill);
+    }
+    return signs;
+}
+
+// size is the half width, in world units.
+void appendSign(sf::VertexArray &tris, GroundSign sign, Vec2 at, float size, float opacity) {
+    const sf::Color color = withOpacity(signColor(sign), opacity);
+    const auto point = [&](float x, float y) { return Vec2{at.x + x * size, at.y + y * size}; };
+    switch (sign) {
+    case GroundSign::Mud:
+        for (const float row : {-0.5f, 0.15f, 0.8f}) {
+            appendStrip(
+                tris,
+                {point(-1.f, row), point(-0.5f, row - 0.4f), point(0.f, row), point(0.5f, row - 0.4f), point(1.f, row)},
+                size * 0.3f, color);
+        }
+        break;
+    case GroundSign::Above:
+        appendTri(tris, xy(point(-1.f, 0.8f)), xy(point(-0.25f, -0.9f)), xy(point(0.5f, 0.8f)), color);
+        appendTri(tris, xy(point(0.f, 0.8f)), xy(point(0.5f, -0.1f)), xy(point(1.f, 0.8f)), color);
+        break;
+    case GroundSign::Uphill:
+        appendStrip(tris, {point(-0.9f, 0.1f), point(0.f, -0.8f), point(0.9f, 0.1f)}, size * 0.42f, color);
+        appendStrip(tris, {point(-0.9f, 0.9f), point(0.f, 0.f), point(0.9f, 0.9f)}, size * 0.42f, color);
+        break;
+    case GroundSign::Downhill:
+        appendStrip(tris, {point(-0.9f, -0.9f), point(0.f, 0.f), point(0.9f, -0.9f)}, size * 0.42f, color);
+        appendStrip(tris, {point(-0.9f, -0.1f), point(0.f, 0.8f), point(0.9f, -0.1f)}, size * 0.42f, color);
+        break;
+    }
+}
+
+// Troop and morale bars, for horse a third for their wind, momentum diamonds above them, and the timer arc at their
+// right end. width and the anchor (the top-left of the bars) are in world units; sizes in pixels are divided by sc.
+// Volleys left are pips above the right end, hollow once spent; signs for the ground go under the bars.
+void appendStatus(sf::VertexArray &tris, const Battle &battle, const Unit &unit, const UnitType &type, Vec2 anchor,
+                  float width, float sc, float opacity) {
     const float barH = 3.f / sc;
-    appendRect(tris, anchor.x, anchor.y, width, barH * 2.f + 1.f / sc, withOpacity(rgba(18, 10, 6, 0.6f), opacity));
+    const float gap = 1.f / sc;
+    const bool horse = type.cls == UnitClass::Cavalry;
+    const float height = horse ? barH * 3.f + gap * 2.f : barH * 2.f + gap;
+    appendRect(tris, anchor.x, anchor.y, width, height, withOpacity(rgba(18, 10, 6, 0.6f), opacity));
+    if (horse) {
+        appendRect(tris, anchor.x, anchor.y + (barH + gap) * 2.f, width * unit.stamina / kStaminaMax, barH,
+                   withOpacity(paint(windColor(windOf(unit))), opacity));
+    }
+    for (int i = 0; i < type.ammo; ++i) {
+        const float side = 4.f / sc;
+        const float x = anchor.x + width - side - static_cast<float>(i) * 6.f / sc;
+        const float y = anchor.y - 7.f / sc;
+        appendRect(tris, x - gap, y - gap, side + 2.f * gap, side + 2.f * gap,
+                   withOpacity(rgba(18, 10, 6, 0.75f), opacity));
+        appendRect(tris, x, y, side, side,
+                   withOpacity(type.ammo - 1 - i < unit.ammo ? paint(kRecoverArc) : rgba(110, 102, 94, 0.8f), opacity));
+    }
+    if (isFighting(unit.state)) {
+        const float slope = slopeAlong(battle.scenario().map, unit.pos, unit.facing);
+        const std::vector<GroundSign> signs = groundSigns(groundMarks(battle.groundOf(unit), slope, unit.speed > 0.f));
+        const float half = 4.f / sc;
+        for (std::size_t i = 0; i < signs.size(); ++i) {
+            const Vec2 at{anchor.x + half + static_cast<float>(i) * 11.f / sc, anchor.y + height + 6.f / sc};
+            appendRect(tris, at.x - half * 1.3f, at.y - half * 1.3f, half * 2.6f, half * 2.6f,
+                       withOpacity(rgba(18, 10, 6, 0.7f), opacity));
+            appendSign(tris, signs[i], at, half, opacity);
+        }
+    }
     appendRect(tris, anchor.x, anchor.y, width * menFraction(unit.men, unit.maxMen), barH,
                withOpacity(paint(kMenBar), opacity));
     appendRect(tris, anchor.x, anchor.y + barH + 1.f / sc, width * moraleFraction(unit.morale), barH,
@@ -305,8 +397,8 @@ void drawSelection(sf::RenderTarget &target, const Unit &unit, const UnitType &t
 
 // Far view (V12): a round medallion with a drawn arm symbol, no text, in the old counter colours, with the status
 // bars under it. It keeps the counter's routing flip and sway.
-void drawMedallion(sf::RenderTarget &target, const Unit &unit, const UnitType &type, float timeSec, float alpha,
-                   float sc, bool selected, bool hover, float opacity) {
+void drawMedallion(sf::RenderTarget &target, const Battle &battle, const Unit &unit, const UnitType &type,
+                   float timeSec, float alpha, float sc, bool selected, bool hover, float opacity) {
     const Pose pose = interpolatedPose(unit, alpha);
     const float s = medallionPixels(sc, unit.maxMen, type.men) / sc;
     const float r = s * 0.5f;
@@ -353,24 +445,43 @@ void drawMedallion(sf::RenderTarget &target, const Unit &unit, const UnitType &t
     target.draw(body, sf::RenderStates{xform});
 
     sf::VertexArray status(sf::PrimitiveType::Triangles);
-    appendStatus(status, unit, type, {pose.pos.x - r, pose.pos.y + r + 3.f / sc}, s, sc, opacity);
+    appendStatus(status, battle, unit, type, {pose.pos.x - r, pose.pos.y + r + 3.f / sc}, s, sc, opacity);
     target.draw(status);
 }
 
 // Near view (V12): no counter. A hovered, selected, or pending unit (or every unit while Alt is held) shows a thin
 // status strip above its banner.
-void drawNearStatus(sf::RenderTarget &target, const Unit &unit, const UnitType &type, float alpha, float sc,
-                    float opacity) {
+void drawNearStatus(sf::RenderTarget &target, const Battle &battle, const Unit &unit, const UnitType &type, float alpha,
+                    float sc, float opacity) {
     const Pose pose = interpolatedPose(unit, alpha);
     const float width = kNearStatusPixels / sc;
     const float above = std::max({unit.frontage * 0.5f, unit.depth * 0.5f, kNearStatusAbove});
     sf::VertexArray status(sf::PrimitiveType::Triangles);
-    appendStatus(status, unit, type, {pose.pos.x - width * 0.5f, pose.pos.y - above}, width, sc, opacity);
+    appendStatus(status, battle, unit, type, {pose.pos.x - width * 0.5f, pose.pos.y - above}, width, sc, opacity);
     target.draw(status);
 }
 
-void appendArrow(sf::VertexArray &tris, Vec2 from, Vec2 to, sf::Color color, float width, float head, bool dashed,
-                 float on, float off) {
+// A dashed or solid way whose stretches through a paddy are wider and muddy, so the cost shows before the order is
+// given.
+void appendRoute(sf::VertexArray &tris, const MapDef &map, Vec2 from, Vec2 to, float width, float on, float off,
+                 sf::Color color, float sc) {
+    for (const RouteLeg &leg : routeLegs(map, from, to)) {
+        const sf::Color ink = leg.wet ? fade(paint(kMudInk), 0.95f) : color;
+        const float thick = leg.wet ? std::max(width, 3.f / sc) : width;
+        if (leg.wet) {
+            appendStrip(tris, {leg.from, leg.to}, thick + 2.f / sc, rgba(42, 28, 16, 0.45f));
+        }
+        if (on > 0.f) {
+            dash(tris, {leg.from, leg.to}, on, off, thick, ink);
+        } else {
+            appendStrip(tris, {leg.from, leg.to}, thick, ink);
+        }
+    }
+}
+
+// on = 0 draws a solid shaft.
+void appendArrow(sf::VertexArray &tris, const MapDef &map, Vec2 from, Vec2 to, sf::Color color, float width, float head,
+                 float on, float off, float sc) {
     const Vec2 delta = to - from;
     const float length = std::hypot(delta.x, delta.y);
     if (!(length > 1e-3f)) {
@@ -379,11 +490,7 @@ void appendArrow(sf::VertexArray &tris, Vec2 from, Vec2 to, sf::Color color, flo
     const float angle = std::atan2(delta.y, delta.x);
     const float back = std::min(length, head * 0.8f);
     const Vec2 shaftEnd{to.x - std::cos(angle) * back, to.y - std::sin(angle) * back};
-    if (dashed) {
-        dash(tris, {from, shaftEnd}, on, off, width, color);
-    } else {
-        appendStrip(tris, {from, shaftEnd}, width, color);
-    }
+    appendRoute(tris, map, from, shaftEnd, width, on, off, color, sc);
     const Vec2 left{to.x - std::cos(angle - 0.4f) * head, to.y - std::sin(angle - 0.4f) * head};
     const Vec2 right{to.x - std::cos(angle + 0.4f) * head, to.y - std::sin(angle + 0.4f) * head};
     appendTri(tris, xy(to), xy(left), xy(right), color);
@@ -430,7 +537,8 @@ void drawOrders(sf::RenderTarget &target, const Battle &battle, const OrderState
         }
         const Pose pose = interpolatedPose(unit, alpha);
         if (unit.order.type == Order::Type::Move) {
-            dash(lines, {pose.pos, unit.order.point}, 6.f / sc, 5.f / sc, 1.4f / sc, ink);
+            appendRoute(lines, battle.scenario().map, pose.pos, unit.order.point, 1.4f / sc, 6.f / sc, 5.f / sc, ink,
+                        sc);
             constexpr int steps = 24;
             std::vector<Vec2> ring;
             ring.reserve(static_cast<std::size_t>(steps) + 1);
@@ -448,7 +556,7 @@ void drawOrders(sf::RenderTarget &target, const Battle &battle, const OrderState
             }
             const Pose targetPose = interpolatedPose(targetUnit, alpha);
             const Vec2 tip = stopShort(pose.pos, targetPose.pos, 22.f);
-            appendArrow(lines, pose.pos, tip, attack, 2.f / sc, 9.f / sc, false, 0.f, 0.f);
+            appendArrow(lines, battle.scenario().map, pose.pos, tip, attack, 2.f / sc, 9.f / sc, 0.f, 0.f, sc);
         }
     }
     target.draw(lines);
@@ -471,8 +579,9 @@ void drawPreview(sf::RenderTarget &target, const Battle &battle, const OrderStat
     const Pose to = interpolatedPose(targetUnit, alpha);
     const sf::Color arrow = rgba(paintColor.color.r, paintColor.color.g, paintColor.color.b, paintColor.arrowAlpha);
     sf::VertexArray lines(sf::PrimitiveType::Triangles);
-    appendArrow(lines, from.pos, stopShort(from.pos, to.pos, 24.f), arrow, 2.2f / sc, 9.f / sc, true, 8.f / sc,
-                4.f / sc);
+    const MapDef &map = battle.scenario().map;
+    appendArrow(lines, map, from.pos, stopShort(from.pos, to.pos, 24.f), arrow, 2.2f / sc, 9.f / sc, 8.f / sc, 4.f / sc,
+                sc);
     target.draw(lines);
 
     char number[32];
@@ -480,14 +589,47 @@ void drawPreview(sf::RenderTarget &target, const Battle &battle, const OrderStat
     const std::string label = std::string("\u00d7") + number;
     const sf::FloatRect bounds = textBounds(font, 15, false, label);
     const float textWidth = bounds.size.x / sc;
+    // The ground the blow would land on, after the number.
+    const Unit there = arrivalOf(battle, *attacker, targetUnit);
+    const float rise = there.charging ? slopeAlong(map, there.pos, there.facing) : 0.f;
+    GroundMarks marks = groundMarks(battle.groundOf(there), rise, true);
+    marks.above = above(battle.groundOf(there).height, battle.groundOf(targetUnit).height) > kMarkSlope;
+    const std::vector<GroundSign> signs = groundSigns(marks);
+    const float signsWidth = static_cast<float>(signs.size()) * 14.f / sc;
     const float left = to.pos.x + 26.f / sc;
     const float top = to.pos.y - 22.f / sc;
     sf::VertexArray backing(sf::PrimitiveType::Triangles);
-    appendRect(backing, left - 5.f / sc, top - 11.f / sc, textWidth + 10.f / sc, 22.f / sc, rgba(30, 20, 17, 0.85f));
+    appendRect(backing, left - 5.f / sc, top - 11.f / sc, textWidth + signsWidth + 10.f / sc, 22.f / sc,
+               rgba(30, 20, 17, 0.85f));
+    for (std::size_t i = 0; i < signs.size(); ++i) {
+        appendSign(backing, signs[i], {left + textWidth + (9.f + static_cast<float>(i) * 14.f) / sc, top}, 4.5f / sc,
+                   1.f);
+    }
     target.draw(backing);
     drawText(target, font, 15, false, label, rgba(paintColor.color.r, paintColor.color.g, paintColor.color.b, 1.f),
              {left, top + 1.f / sc}, {bounds.position.x, bounds.position.y + bounds.size.y * 0.5f},
              {1.f / sc, 1.f / sc});
+}
+
+// How far from the exit a company may stand and still ride out with the general.
+void drawFollowCircle(sf::RenderTarget &target, const Battle &battle, float sc) {
+    const ExitDef &exit = battle.scenario().exit;
+    const Vec2 center{exit.rect.x + exit.rect.w * 0.5f, exit.rect.y + exit.rect.h * 0.5f};
+    constexpr int kSteps = 96;
+    std::vector<Vec2> ring;
+    for (int i = 0; i <= kSteps; ++i) {
+        const float angle = kPi * 2.f * static_cast<float>(i) / static_cast<float>(kSteps);
+        const Vec2 point{center.x + std::cos(angle) * exit.followRadius,
+                         center.y + std::sin(angle) * exit.followRadius};
+        const MapDef &map = battle.scenario().map;
+        ring.push_back({std::clamp(point.x, 0.f, map.width), std::clamp(point.y, 0.f, map.height)});
+    }
+    sf::VertexArray tris(sf::PrimitiveType::Triangles);
+    for (std::size_t i = 0; i + 1 < ring.size(); ++i) {
+        appendTri(tris, xy(center), xy(ring[i]), xy(ring[i + 1]), rgba(217, 180, 102, 0.07f));
+    }
+    dash(tris, ring, 9.f / sc, 6.f / sc, 1.6f / sc, rgba(156, 116, 40, 0.75f));
+    target.draw(tris);
 }
 
 void drawDragBox(sf::RenderTarget &target, float x0, float y0, float x1, float y1) {
@@ -527,6 +669,9 @@ void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFo
     if (afterBlocks) {
         afterBlocks();
     }
+    if (withdrawalShown(battle, orders)) {
+        drawFollowCircle(window.target(), battle, sc);
+    }
     drawOrders(window.target(), battle, orders, alpha, sc);
     if (nearBlend > 0.f) {
         sf::VertexArray boxes(sf::PrimitiveType::Triangles);
@@ -559,10 +704,10 @@ void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFo
             const bool selected = chosen(orders.selected, unit.id);
             const bool hover = outlined(orders, unit.id);
             if (farOpacity > 0.f) {
-                drawMedallion(window.target(), unit, type, timeSec, alpha, sc, selected, hover, farOpacity);
+                drawMedallion(window.target(), battle, unit, type, timeSec, alpha, sc, selected, hover, farOpacity);
             }
             if (nearBlend > 0.f && (selected || hover || allBoxes)) {
-                drawNearStatus(window.target(), unit, type, alpha, sc, nearBlend);
+                drawNearStatus(window.target(), battle, unit, type, alpha, sc, nearBlend);
             }
         }
     };

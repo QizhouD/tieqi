@@ -202,6 +202,22 @@ const char *stanceKey(AiStance stance) {
     return nullptr;
 }
 
+const char *windKey(Wind wind) {
+    switch (wind) {
+    case Wind::Fresh:
+        return "wind.fresh";
+    case Wind::Winded:
+        return "wind.winded";
+    case Wind::Tired:
+        return "wind.tired";
+    case Wind::Exhausted:
+        return "wind.exhausted";
+    }
+    return "wind.fresh";
+}
+
+float staminaShare(const Unit &unit) { return std::clamp(unit.stamina / kStaminaMax, 0.f, 1.f); }
+
 const char *modKey(ModKind kind) {
     switch (kind) {
     case ModKind::Impact:
@@ -228,6 +244,12 @@ const char *modKey(ModKind kind) {
         return "mod.paddy";
     case ModKind::Uphill:
         return "mod.uphill";
+    case ModKind::Downhill:
+        return "mod.downhill";
+    case ModKind::HighGround:
+        return "mod.high_ground";
+    case ModKind::Wind:
+        return "mod.wind";
     case ModKind::Pike:
         return "mod.pike";
     case ModKind::PikeWall:
@@ -294,6 +316,15 @@ std::string noteText(const StringTable &strings, const Battle &battle, const Uni
     }
     if (note == NoteKind::Circle) {
         return strings.text("note.circle");
+    }
+    if (note == NoteKind::Blown) {
+        return fill(strings.text("note.blown"), {{"n", plain(std::lround(kStaminaReady))}});
+    }
+    if (note == NoteKind::TooSlow) {
+        return strings.text("note.too_slow");
+    }
+    if (note == NoteKind::NoShot) {
+        return strings.text("note.no_shot");
     }
     const Unit *threat = volleyThreat(battle, attacker, target);
     const std::string name = threat != nullptr ? withSuffix(strings, *threat) : std::string{};
@@ -407,6 +438,8 @@ EventPresentation eventPresentation(Event::Type type) {
     case Event::Type::Withdrawn:
     case Event::Type::GeneralDown:
     case Event::Type::GrandAssault:
+    case Event::Type::OutOfShot:
+    case Event::Type::Blown:
         return EventPresentation::Report;
     }
     return EventPresentation::Report;
@@ -611,6 +644,11 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
             row.name = withSuffix(strings, *unit);
             row.state = strings.text(stateKey(unit->state));
             row.stateKind = unit->state;
+            row.horse = battle.typeOf(*unit).cls == UnitClass::Cavalry;
+            row.staminaFraction = staminaShare(*unit);
+            row.wind = windOf(*unit);
+            row.ammo = unit->ammo;
+            row.ammoMax = battle.typeOf(*unit).ammo;
             card.rows.push_back(std::move(row));
         }
         card.manyHead = fill(strings.text("ui.selected"), {{"n", plain(static_cast<long>(selected.size()))},
@@ -637,6 +675,13 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
     card.menText = groupNumber(std::lround(unit.men)) + " / " + groupNumber(std::lround(unit.maxMen));
     card.moraleFraction = std::clamp(unit.morale / 100.f, 0.f, 1.f);
     card.moraleText = groupNumber(std::lround(unit.morale));
+    card.horse = type.cls == UnitClass::Cavalry;
+    card.staminaFraction = staminaShare(unit);
+    card.wind = windOf(unit);
+    card.staminaText = groupNumber(std::lround(unit.stamina)) + " " + strings.text(windKey(card.wind));
+    card.ammo = unit.ammo;
+    card.ammoMax = type.ammo;
+    card.ammoText = unit.ammo > 0 ? plain(unit.ammo) + " / " + plain(type.ammo) : strings.text("ui.out_of_shot");
     if (const char *stance = stanceKey(unit.stance); stance != nullptr && fightingState(unit.state)) {
         addTag(card.tags, strings.text(stance), TagInk::Plain);
     }
@@ -670,6 +715,9 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
         const long sec = static_cast<long>(std::ceil(static_cast<double>(unit.recoverSec)));
         addTag(card.tags, fill(strings.text("tag.recover"), {{"sec", plain(sec)}}), TagInk::Warn);
     }
+    if (card.horse && unit.blown && fightingState(unit.state)) {
+        addTag(card.tags, fill(strings.text("tag.blown"), {{"n", plain(std::lround(kStaminaReady))}}), TagInk::Bad);
+    }
     if (type.range > 0.f && fightingState(unit.state)) {
         if (unit.reloadSec > 0.f) {
             const long sec = static_cast<long>(std::ceil(static_cast<double>(unit.reloadSec)));
@@ -691,13 +739,25 @@ RosterCard rosterCard(const StringTable &strings, const Battle &battle, const Or
     if (const Unit *general = nearGeneral(battle, unit)) {
         addTag(card.tags, fill(strings.text("tag.aura"), {{"name", withSuffix(strings, *general)}}), TagInk::Ok);
     }
-    const Terrain ground = battle.terrainAt(unit.pos);
-    if (ground == Terrain::Paddy) {
-        addTag(card.tags, strings.text("tag.paddy"), TagInk::Bad);
-    } else if (ground == Terrain::Hill) {
+    const Ground ground = battle.groundOf(unit);
+    const float slope = slopeAlong(battle.scenario().map, unit.pos, unit.facing);
+    const GroundMarks marks = groundMarks(ground, slope, unit.speed > 0.f);
+    if (marks.mud) {
+        const std::string share = plain(std::lround(ground.paddy * 100.f));
+        addTag(card.tags, fill(strings.text("tag.paddy"), {{"n", share}}), TagInk::Bad);
+    }
+    if (marks.above) {
+        addTag(card.tags, strings.text("tag.high_ground"), TagInk::Ok);
+    } else if (ground.hill > 0.f) {
         addTag(card.tags, strings.text("tag.hill"), TagInk::Plain);
-    } else if (ground == Terrain::Road) {
-        addTag(card.tags, strings.text("tag.road"), TagInk::Plain);
+    }
+    if (marks.uphill) {
+        addTag(card.tags, strings.text("tag.uphill"), TagInk::Warn);
+    } else if (marks.downhill) {
+        addTag(card.tags, strings.text("tag.downhill"), TagInk::Hot);
+    }
+    if (marks.road) {
+        addTag(card.tags, strings.text("tag.road"), TagInk::Ok);
     }
     if (fightingState(unit.state)) {
         if (unit.order.type == Order::Type::Attack) {
@@ -761,15 +821,10 @@ ArmyCard armyCard(const StringTable &strings, const Battle &battle) {
     return card;
 }
 
-std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings, const ExitDef &exit) {
-    const Vec2 center{exit.rect.x + exit.rect.w * 0.5f, exit.rect.y + exit.rect.h * 0.5f};
+std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings) {
     std::vector<std::string> names;
     for (const Unit &unit : battle.units()) {
-        if (unit.side != Side::Ming || !fightingState(unit.state) || !unit.contacts.empty()) {
-            continue;
-        }
-        const float distance = std::hypot(unit.pos.x - center.x, unit.pos.y - center.y);
-        if (distance < exit.followRadius) {
+        if (battle.followsOut(unit)) {
             names.push_back(withSuffix(strings, unit));
         }
     }
@@ -781,6 +836,35 @@ std::string gradeHint(const StringTable &strings, const ResultDef &grades) {
     return fill(strings.text("ui.grade_hint"), {{"decisive", percent(grades.decisiveRate)},
                                                 {"broken", std::to_string(grades.decisiveEnemyBroken)},
                                                 {"minor", percent(grades.minorRate)}});
+}
+
+std::string difficultyNote(const StringTable &strings, const DifficultyDef &level) {
+    std::vector<std::string> parts;
+    if (level.enemyMorale != 0.f) {
+        const std::string amount =
+            (level.enemyMorale > 0.f ? "+" : "\u2212") + plain(std::lround(std::fabs(level.enemyMorale)));
+        parts.push_back(fill(strings.text("difficulty.morale"), {{"n", amount}}));
+    }
+    if (level.vanguardDelaySec != 0.f) {
+        const char *key = level.vanguardDelaySec < 0.f ? "difficulty.vanguard_early" : "difficulty.vanguard_late";
+        parts.push_back(fill(strings.text(key), {{"time", formatClock(std::fabs(level.vanguardDelaySec))}}));
+    }
+    if (parts.empty()) {
+        parts.push_back(strings.text("difficulty.as_written"));
+    }
+    parts.push_back(strings.text("difficulty.same_grades"));
+    return joined(parts, strings.text("difficulty.sep"));
+}
+
+WithdrawalCard withdrawalCard(const StringTable &strings, const Battle &battle) {
+    const Withdrawal now = battle.withdrawalNow();
+    WithdrawalCard card;
+    card.kind = now.grade;
+    card.grade = strings.text(gradeKey(now.grade));
+    card.text = fill(
+        strings.text("ui.withdraw_now"),
+        {{"rate", plain(std::lround(now.rate * 100.f))}, {"n", plain(now.following)}, {"total", plain(now.companies)}});
+    return card;
 }
 
 EndCard formatEnd(const StringTable &strings, const BattleResult &result, const BattleStats &stats, float enlistedMing,
@@ -1011,6 +1095,15 @@ void Journal::append(const Battle &battle, const StringTable &strings, std::span
             }
             line.important = true;
             keep = true;
+            break;
+        case Event::Type::OutOfShot:
+        case Event::Type::Blown:
+            if (primary != nullptr) {
+                const char *key = event.type == Event::Type::Blown ? "log.blown" : "log.out_of_shot";
+                line.text = fill(strings.text(key), {{"a", withSuffix(strings, *primary)}});
+                line.tone = toneOf(primary->side);
+                keep = true;
+            }
             break;
         case Event::Type::ThreeEyedVolley:
         case Event::Type::Shattered:

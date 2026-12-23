@@ -36,8 +36,12 @@ struct Unit {
     float stillSec = kInitialStillSec;
     float speed = 0.f;
     float runDist = 0.f;
+    // Volleys left for the three-eyed guns.
+    int ammo = 0;
+    // Horse only; foot stays at full. blown is set when it runs out and cleared once the horses have their wind back.
+    float stamina = kStaminaMax;
+    bool blown = false;
     bool charging = false;
-    bool volleyDone = false;
     bool breaking = false;
     int momentum = 0;
     float momentumSec = 0.f;
@@ -64,6 +68,16 @@ struct Unit {
     float turnWay = 1.f;
     float lap = 0.f;
 };
+
+inline Wind windOf(const Unit &unit) {
+    if (unit.blown || unit.stamina < kStaminaExhausted) {
+        return Wind::Exhausted;
+    }
+    if (unit.stamina < kStaminaTired) {
+        return Wind::Tired;
+    }
+    return unit.stamina < kStaminaWinded ? Wind::Winded : Wind::Fresh;
+}
 
 enum class NameSuffix : std::uint8_t { None, Remnant, Detachment, Combined };
 

@@ -20,10 +20,10 @@ Priority when sources disagree: the "Rule spec" and "Data formats" chapters of D
 
 ## At a glance
 
-- **Play**: pausable real time at 0.5×, 1×, and 2×; orders can be given while paused. Ming cavalry wins by charging through formations; the Japanese army covers its melee troops with arquebus fire. Morale decides battles: a broken unit scatters into two or three groups, and remnants of the same unit merge again after rallying. Units can split and join.
+- **Play**: pausable real time at 0.5×, 1×, 2×, and 4×; orders can be given while paused. Ming cavalry wins by charging through formations; the Japanese army covers its melee troops with arquebus fire. Morale decides battles: a broken unit scatters into two or three groups, and remnants of the same unit merge again after rallying. Units can split and join.
 - **Scenario**: three phases (meeting engagement, main body advances, withdrawal), with a scout warning and Yang Yuan's reinforcements in between. Li Rusong leaving the map is a win and his death is a loss; the grade depends on troops withdrawn and enemy units routed.
 - **Architecture**: `tq_core` is the deterministic rules core and depends only on the standard library; `tq_data` reads JSON; `tieqi` is the SFML 3 presentation layer; `tq_headless` runs headless battles; `tq_tests` uses doctest.
-- **Time**: one tick is 0.8 battlefield seconds; `time_scale` defaults to 8, matching the prototype's pace. Changing the pace means changing only this number, and balance stays the same.
+- **Time**: one tick is 0.8 battlefield seconds; `time_scale` defaults to 4, half the prototype's pace. Changing the pace means changing only this number, and balance stays the same.
 - **Determinism**: the same seed and the same sequence of player commands give the same result on every tick, so a replay stores only the seed and the commands.
 - **Data**: unit types, scenarios, configuration, and string tables are JSON; rule constants live only in `src/core/rules/Constants.h`.
 - **Text**: Chinese in the game is always Traditional (zh-Hant), with English as well (a Korean table is held back until it is reviewed); fonts are Noto Serif TC and LXGW WenKai TC.

@@ -71,6 +71,14 @@ struct RosterCard {
     std::string menText;
     float moraleFraction = 0.f;
     std::string moraleText;
+    // Horse only: how much wind the horses have, and the volleys left for the three-eyed guns.
+    bool horse = false;
+    float staminaFraction = 0.f;
+    std::string staminaText;
+    Wind wind = Wind::Fresh;
+    int ammo = 0;
+    int ammoMax = 0;
+    std::string ammoText;
     std::vector<RosterTag> tags;
     std::string manyHead;
     struct Row {
@@ -79,6 +87,11 @@ struct RosterCard {
         std::string name;
         std::string state;
         UnitState stateKind = UnitState::Steady;
+        bool horse = false;
+        float staminaFraction = 0.f;
+        Wind wind = Wind::Fresh;
+        int ammo = 0;
+        int ammoMax = 0;
     };
     std::vector<Row> rows;
     bool showOrders = false;
@@ -142,9 +155,19 @@ PreviewCard previewCard(const StringTable &strings, const Battle &battle, const 
 RosterCard rosterCard(const StringTable &strings, const Battle &battle, const OrderState &orders);
 ArmyCard armyCard(const StringTable &strings, const Battle &battle);
 
-std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings, const ExitDef &exit);
+std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings);
 // What the grades ask for, with the scenario's own thresholds.
 std::string gradeHint(const StringTable &strings, const ResultDef &grades);
+// One line on what the chosen level changes, and that the grades ask for the same everywhere.
+std::string difficultyNote(const StringTable &strings, const DifficultyDef &level);
+
+// What riding off this moment would bring.
+struct WithdrawalCard {
+    std::string text;
+    std::string grade;
+    Grade kind = Grade::None;
+};
+WithdrawalCard withdrawalCard(const StringTable &strings, const Battle &battle);
 EndCard formatEnd(const StringTable &strings, const BattleResult &result, const BattleStats &stats, float enlistedMing,
                   float battleSeconds, const std::vector<std::string> &followers,
                   const std::vector<LogEntry> &important);

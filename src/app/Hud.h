@@ -23,6 +23,7 @@ enum class HudAction : std::uint8_t {
     Speed0,
     Speed1,
     Speed2,
+    Speed3,
     ToggleSound,
     Restart,
     Hold,
@@ -61,7 +62,6 @@ struct HudFrame {
     const sf::Font *body = nullptr;
     const sf::Font *title = nullptr;
     bool titleBold = false;
-    const ExitDef *exit = nullptr;
     std::string_view startClock;
     float alpha = 0.f;
     float wallTime = 0.f;

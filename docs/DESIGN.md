@@ -27,7 +27,7 @@ Each counter is one logical unit moving in real time on a continuous map; combat
 
 ### Time and scale
 
-- Pausable real time at 0.5×, 1×, and 2×; orders can be given while paused.
+- Pausable real time at 0.5×, 1×, 2×, and 4×; orders can be given while paused.
 - Logic updates at a fixed step of 10 times per second, decoupled from the render frame rate; combat resolves every 0.5 seconds.
 - One map unit is about one metre (the scale bar is drawn with a Ming pace at about 1.6 m). In the full version movement speeds are entered as real speeds (m/s) and multiplied by a single time compression factor; changing the pace means changing only this number.
 
@@ -49,12 +49,12 @@ Each counter is one logical unit moving in real time on a continuous map; combat
 
 - Arquebusiers must stop and form for 1.2 seconds before a volley and take 6 seconds to reload; against targets that are not charging they wait until the target is within 75% of their range.
 - Hits fall off with distance, and the main effect is on morale; against cavalry in mid-charge, casualties and morale damage are both ×1.3.
-- Liaodong cavalry automatically fires a round of three-eyed guns about 60 m before contact in a charge, softening the target's morale first.
+- Liaodong cavalry automatically fires a round of three-eyed guns about 60 m before contact in a charge, softening the target's morale first, while its few volleys last.
 
 ### Charge impact
 
-- An effective charge needs a run-up: speed at 70% of charge speed or more, and at least 35 m covered.
-- Impact multiplier = impact value × speed × direction (flank 1.8, rear 2.4) × target state (wavering 1.35, disordered 2.2, arquebusiers reloading 1.25, arquebusiers not formed 1.2) × terrain (paddy 0.5, uphill 0.8) × momentum × strength ÷ target's charge resistance.
+- An effective charge needs a run-up: speed at 55% of charge speed or more, and at least 35 m covered.
+- Impact multiplier = impact value × speed × direction (flank 1.8, rear 2.4) × target state (wavering 1.35, disordered 2.2, arquebusiers reloading 1.25, arquebusiers not formed 1.2) × terrain (paddy down to 0.8, uphill 0.9, downhill 1.18, besides the speed they cost) × the horses' wind (1 to 0.75) × momentum × strength ÷ target's charge resistance.
 - At a multiplier of 1.9 or more the line breaks and the target collapses on the spot; generals cannot be broken by a single impact.
 - Hitting a steady pike block head-on: impact ×0.35, and the charger takes 6% casualties and a morale blow in return.
 - After a charge, cavalry reforms for 6 seconds (9 after hitting pikes), during which it cannot charge again and is slightly weaker in melee.
@@ -284,7 +284,7 @@ Migration notes, interfaces, rule formulas, data formats, and the task breakdown
 - [x] Chinese in the game: decided, always Traditional
 - [ ] Whether to add a Joseon land perspective
 - [ ] Time compression factor (4×–6×) and map size (2–3 km)
-- [ ] Whether to keep a fatigue system (not implemented in the prototype)
+- [x] Fatigue: horse has stamina, and three-eyed shot is limited (T3, 2026-12-23)
 
 ## Bibliography
 

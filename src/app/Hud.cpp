@@ -91,6 +91,26 @@ sf::Color tagColor(TagInk ink) {
     return kPaper;
 }
 
+sf::Color windInk(Wind wind) {
+    const Rgba color = windColor(wind);
+    return {color.r, color.g, color.b};
+}
+
+sf::Color gradeColor(Grade grade) {
+    switch (grade) {
+    case Grade::Decisive:
+        return kGold;
+    case Grade::Minor:
+        return kOk;
+    case Grade::Pyrrhic:
+        return kWarn;
+    case Grade::Defeat:
+    case Grade::None:
+        return kBad;
+    }
+    return kBad;
+}
+
 sf::Color verdictColor(Verdict verdict) {
     const PreviewPaint paint = previewPaint(verdict);
     return rgb(static_cast<unsigned>(paint.color.r) << 16 | static_cast<unsigned>(paint.color.g) << 8 | paint.color.b,
@@ -119,10 +139,15 @@ struct Pen {
     const sf::Font *body = nullptr;
     const sf::Font *title = nullptr;
     bool titleBold = false;
+    // Lays out without drawing, to learn how tall something will be.
+    bool silent = false;
 
     sf::Vector2f px(float x, float y) const { return {std::round(ox + x * scale), std::round(oy + y * scale)}; }
 
     void fill(float x, float y, float w, float h, sf::Color color) const {
+        if (silent) {
+            return;
+        }
         const sf::Vector2f a = px(x, y);
         const sf::Vector2f b = px(x + w, y + h);
         const float width = std::max(1.f, b.x - a.x);
@@ -134,6 +159,9 @@ struct Pen {
     }
 
     void stroke(float x, float y, float w, float h, sf::Color color) const {
+        if (silent) {
+            return;
+        }
         const sf::Vector2f a = px(x, y);
         const sf::Vector2f b = px(x + w, y + h);
         const float right = std::max(a.x + 1.f, b.x);
@@ -160,6 +188,9 @@ struct Pen {
 
     void text(const sf::Font &font, std::string_view value, float size, float x, float y, sf::Color color, bool bold,
               float align = 0.f) const {
+        if (silent) {
+            return;
+        }
         const unsigned pixels = fontPx(size, scale);
         const sf::FloatRect bounds = textBounds(font, pixels, bold, value);
         const sf::Vector2f snapped = px(x, y);
@@ -300,6 +331,9 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     hits_.clear();
 
     const auto click = [&](HudAction action, float x, float y, float w, float h) {
+        if (pen.silent) {
+            return;
+        }
         hits_.push_back(Hit{action, x, y, w, h});
     };
     const auto button = [&](float x, float y, float w, float h, std::string_view label, HudAction action, bool enabled,
@@ -376,7 +410,7 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     const float restartW = 64.f;
     const float soundW = std::max(
         40.f, pen.measure(*pen.body, strings.text("ui.sound"), fontPx(13.f, pen.scale), false) / pen.scale + 16.f);
-    const float speedW = 52.f;
+    const float speedW = 46.f;
     const float runW =
         std::max(88.f, pen.measure(*pen.body, runLabel, fontPx(13.f, pen.scale), false) / pen.scale + 22.f);
     const float settingsW = std::max(
@@ -387,14 +421,15 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     button(place(soundW), 12.f, soundW, 30.f, strings.text("ui.sound"), HudAction::ToggleSound, true, !frame.muted,
            false);
     const std::vector<float> &speeds = *frame.speeds;
-    const int speedCount = std::min(3, static_cast<int>(speeds.size()));
+    const int speedCount = std::min(4, static_cast<int>(speeds.size()));
     cursor -= speedW * static_cast<float>(speedCount);
     const float speedX = cursor;
     cursor -= 6.f;
     for (int index = 0; index < speedCount; ++index) {
         const float x = speedX + speedW * static_cast<float>(index);
         const bool pressed = std::fabs(frame.speed - speeds[static_cast<std::size_t>(index)]) < 0.02f;
-        const HudAction action = index == 0 ? HudAction::Speed0 : index == 1 ? HudAction::Speed1 : HudAction::Speed2;
+        constexpr HudAction kActions[] = {HudAction::Speed0, HudAction::Speed1, HudAction::Speed2, HudAction::Speed3};
+        const HudAction action = kActions[index];
         button(x, 12.f, speedW, 30.f, speedText(speeds[static_cast<std::size_t>(index)]), action, true, pressed, false);
     }
     button(place(runW), 12.f, runW, 30.f, runLabel, HudAction::ToggleRun, !ended, false, false);
@@ -427,13 +462,22 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     }
     cardClose(ordersTop, ordersH);
 
+    // One box a volley, filled while it is still there.
+    const auto drawPips = [&](float x, float top, float size, int left, int count) {
+        for (int index = 0; index < count; ++index) {
+            const float at = x + static_cast<float>(index) * (size + 4.f);
+            pen.fill(at, top, size, size, index < left ? kGold : rgb(0x160e0b));
+            pen.stroke(at, top, size, size, index < left ? kGold : kFlee);
+        }
+    };
+
     const RosterCard roster = rosterCard(strings, battle, orders);
     float rosterH = 12.f + 22.f + 8.f;
     if (roster.mode == RosterCard::Mode::Empty) {
         const auto empty = pen.wrap(*pen.body, strings.text("ui.roster_empty"), 13.f, innerW, false);
         rosterH += 18.f * static_cast<float>(std::max<std::size_t>(1, empty.size()));
     } else if (roster.mode == RosterCard::Mode::One) {
-        rosterH += 42.f + 40.f;
+        rosterH += 42.f + 40.f + (roster.horse ? 20.f : 0.f) + (roster.ammoMax > 0 ? 20.f : 0.f);
         float rows = roster.tags.empty() ? 0.f : 1.f;
         float tagX = 0.f;
         for (const RosterTag &tag : roster.tags) {
@@ -476,12 +520,21 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         pen.text(*pen.body, roster.state, 12.f, innerX + innerW - stateW * 0.5f, y + 2.f, stateColor(roster.stateKind),
                  false, 0.5f);
         y += 42.f;
-        const float labelW =
-            std::max(pen.measure(*pen.body, strings.text("ui.men"), fontPx(12.f, pen.scale), false),
-                     pen.measure(*pen.body, strings.text("ui.morale"), fontPx(12.f, pen.scale), false)) /
-            pen.scale;
+        float labelW = 0.f;
+        const auto widen = [&](const char *key) {
+            const float width = pen.measure(*pen.body, strings.text(key), fontPx(12.f, pen.scale), false) / pen.scale;
+            labelW = std::max(labelW, width);
+        };
+        widen("ui.men");
+        widen("ui.morale");
+        if (roster.horse) {
+            widen("ui.stamina");
+        }
+        if (roster.ammoMax > 0) {
+            widen("ui.ammo");
+        }
         const float meterX = std::max(40.f, labelW + 8.f);
-        const float meterW = innerW - 78.f - meterX;
+        const float meterW = innerW - 82.f - meterX;
         const auto meter = [&](std::string_view label, float fraction, const std::string &value, sf::Color bar) {
             pen.text(*pen.body, label, 12.f, innerX, y, kMuted, false);
             pen.fill(innerX + meterX, y + 6.f, meterW, 6.f, rgb(0x160e0b));
@@ -491,6 +544,16 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         };
         meter(strings.text("ui.men"), roster.menFraction, roster.menText, kPaper);
         meter(strings.text("ui.morale"), roster.moraleFraction, roster.moraleText, stateColor(roster.stateKind));
+        if (roster.horse) {
+            meter(strings.text("ui.stamina"), roster.staminaFraction, roster.staminaText, windInk(roster.wind));
+        }
+        if (roster.ammoMax > 0) {
+            const bool empty = roster.ammo <= 0;
+            pen.text(*pen.body, strings.text("ui.ammo"), 12.f, innerX, y, kMuted, false);
+            drawPips(innerX + meterX, y + 4.f, 10.f, roster.ammo, roster.ammoMax);
+            pen.text(*pen.body, roster.ammoText, 12.f, innerX + innerW, y, empty ? kBad : kPaper, false, 1.f);
+            y += 20.f;
+        }
         float tagX = innerX;
         for (const RosterTag &tag : roster.tags) {
             const float tw = pen.measure(*pen.body, tag.text, fontPx(11.5f, pen.scale), false) / pen.scale + 12.f;
@@ -531,6 +594,14 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                      0.5f);
             pen.text(*pen.body, row.name, 13.f, innerX + 30.f, y + 3.f, kPaper, false);
             pen.text(*pen.body, row.state, 12.f, innerX + innerW, y + 3.f, stateColor(row.stateKind), false, 1.f);
+            // The horses' wind under the name, and the volleys left beside the state.
+            if (row.horse) {
+                pen.fill(innerX + 30.f, y + 21.f, 90.f, 3.f, rgb(0x160e0b));
+                pen.fill(innerX + 30.f, y + 21.f, 90.f * row.staminaFraction, 3.f, windInk(row.wind));
+            }
+            const float stateW = pen.measure(*pen.body, row.state, fontPx(12.f, pen.scale), false) / pen.scale;
+            drawPips(innerX + innerW - stateW - 10.f - 11.f * static_cast<float>(row.ammoMax), y + 8.f, 7.f, row.ammo,
+                     row.ammoMax);
             y += 28.f;
         }
     }
@@ -617,10 +688,27 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     }
     cardClose(armyTop, armyH);
 
-    const float terrainH = 148.f;
+    struct LegendRow {
+        sf::Color swatch;
+        std::vector<std::string> lines;
+    };
+    const auto legend = [&](sf::Color swatch, const char *key) {
+        return LegendRow{swatch, pen.wrap(*pen.body, strings.text(key), 12.f, innerW - 28.f, false)};
+    };
+    const std::vector<LegendRow> legends = {
+        legend(rgb(0xb7bf98), "ui.legend.paddy"), legend(rgb(0x6f9a86), "ui.legend.hill"),
+        legend(rgb(0xcfb48a), "ui.legend.road"), legend(rgb(0xbdb09a), "ui.legend.rout"),
+        legend(kCinnabar, "ui.legend.frag")};
+    float terrainH = 12.f + 22.f + 10.f;
+    for (const LegendRow &row : legends) {
+        terrainH += 16.f * static_cast<float>(row.lines.size());
+    }
+    // With a long unit card and an attack estimate open there is no room for the legend; the log keeps its place.
+    constexpr float kLogLeast = 80.f;
+    const bool showTerrain = y + kLogLeast + 10.f + terrainH <= 55.f + 932.f;
     const float logTop = y;
-    const float logBottom = 55.f + 932.f - terrainH - 10.f;
-    const float logH = std::max(80.f, logBottom - logTop);
+    const float logBottom = 55.f + 932.f - (showTerrain ? terrainH + 10.f : 0.f);
+    const float logH = std::max(kLogLeast, logBottom - logTop);
     cardOpen(logH);
     heading(strings.text("ui.log"));
     if (journal_.lines().empty()) {
@@ -648,30 +736,26 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     }
     cardClose(logTop, logH);
 
-    const float terrainTop = y;
-    cardOpen(terrainH);
-    heading(strings.text("ui.terrain"));
-    const auto legend = [&](sf::Color swatch, const char *key) {
-        pen.fill(innerX, y + 2.f, 18.f, 12.f, swatch);
-        const auto lines = pen.wrap(*pen.body, strings.text(key), 12.f, innerW - 28.f, false);
-        for (const std::string &line : lines) {
-            pen.text(*pen.body, line, 12.f, innerX + 28.f, y, kMuted, false);
-            y += 16.f;
+    if (showTerrain) {
+        const float terrainTop = y;
+        cardOpen(terrainH);
+        heading(strings.text("ui.terrain"));
+        for (const LegendRow &row : legends) {
+            pen.fill(innerX, y + 2.f, 18.f, 12.f, row.swatch);
+            for (const std::string &line : row.lines) {
+                pen.text(*pen.body, line, 12.f, innerX + 28.f, y, kMuted, false);
+                y += 16.f;
+            }
         }
-    };
-    legend(rgb(0xb7bf98), "ui.legend.paddy");
-    legend(rgb(0x6f9a86), "ui.legend.hill");
-    legend(rgb(0xcfb48a), "ui.legend.road");
-    legend(rgb(0xbdb09a), "ui.legend.rout");
-    legend(kCinnabar, "ui.legend.frag");
-    cardClose(terrainTop, terrainH);
+        cardClose(terrainTop, terrainH);
+    }
 
     const bool intro = introShown(battle, frame.running);
     if (intro || ended) {
         pen.fill(17.f, 55.f, 1216.f, 932.f, rgb(0x100a08, 150));
         const float cardW = intro ? 640.f : 560.f;
         const float cardX = 17.f + (1216.f - cardW) * 0.5f;
-        const float cardY = 70.f;
+        float cardY = 70.f;
         const float textX = cardX + 24.f;
         const float textW = cardW - 48.f;
         const auto labelWidth = [&](const char *key) {
@@ -717,7 +801,19 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                        level.id == frame.difficulty, false);
                 x += choiceW + gap;
             }
-            rowY += 36.f;
+            rowY += 34.f;
+            for (std::size_t index = 0; index < count; ++index) {
+                const DifficultyDef &level = (*frame.difficulties)[index];
+                if (level.id != frame.difficulty) {
+                    continue;
+                }
+                for (const std::string &line :
+                     pen.wrap(*pen.body, difficultyNote(strings, level), 12.f, textW, false)) {
+                    pen.text(*pen.body, line, 12.f, cardX + cardW * 0.5f, rowY, rgb(0x7a6346), false, 0.5f);
+                    rowY += 16.f;
+                }
+            }
+            rowY += 4.f;
         };
         // The battle number, centred: a label, the number (click it to type one), and a button that draws another.
         const auto drawNumberRow = [&](float &rowY) {
@@ -750,10 +846,7 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             }
             rowY += 10.f;
         };
-        if (intro) {
-            const float cardH = 900.f;
-            pen.fill(cardX, cardY, cardW, cardH, kSilk);
-            pen.stroke(cardX, cardY, cardW, cardH, rgb(0xb9a57c));
+        const auto drawIntro = [&]() -> float {
             float textY = cardY + 18.f;
             pen.text(*pen.body, strings.text("ui.intro_eyebrow"), 12.f, textX, textY, rgb(0x7a6346), false);
             textY += 18.f;
@@ -810,9 +903,20 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                 pen.text(*pen.body, line, 12.f, textX, textY, rgb(0x7a6346), false);
                 textY += 16.f;
             }
-        } else if (frame.exit != nullptr) {
+            return textY;
+        };
+        if (intro) {
+            // The card is as tall as its text, which depends on the language.
+            pen.silent = true;
+            const float cardH = drawIntro() + 14.f - cardY;
+            pen.silent = false;
+            cardY = std::max(cardY, 55.f + (932.f - cardH) * 0.5f);
+            pen.fill(cardX, cardY, cardW, cardH, kSilk);
+            pen.stroke(cardX, cardY, cardW, cardH, rgb(0xb9a57c));
+            drawIntro();
+        } else {
             const std::vector<std::string> followers = battle.result().end == BattleEnd::Withdrawn
-                                                           ? withdrawalCompany(battle, strings, *frame.exit)
+                                                           ? withdrawalCompany(battle, strings)
                                                            : std::vector<std::string>{};
             const EndCard card = formatEnd(strings, battle.result(), battle.stats(), battle.enlisted(Side::Ming),
                                            battle.battleSeconds(), followers, journal_.important());
@@ -887,6 +991,19 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         pen.fill(x, 66.f, width, 22.f, rgb(0x140d0a, 180));
         pen.stroke(x, 66.f, width, 22.f, rgb(0x8e7443));
         pen.text(*pen.body, paused, 12.f, x + width * 0.5f, 69.f, kGold, false, 0.5f);
+    }
+
+    // Below the banner, so it hides neither the way out nor the general waiting there.
+    if (withdrawalShown(battle, orders)) {
+        const WithdrawalCard now = withdrawalCard(strings, battle);
+        const float textW = pen.measure(*pen.body, now.text, fontPx(13.f, pen.scale), false) / pen.scale;
+        const float gradeW = pen.measure(*pen.body, now.grade, fontPx(13.f, pen.scale), false) / pen.scale;
+        const float width = textW + gradeW + 34.f;
+        const float x = 17.f + (1216.f - width) * 0.5f;
+        pen.fill(x, 194.f, width, 26.f, rgb(0x140d0a, 215));
+        pen.stroke(x, 194.f, width, 26.f, rgb(0x8e7443));
+        pen.text(*pen.body, now.text, 13.f, x + 12.f, 198.f, kPaper, false);
+        pen.text(*pen.body, now.grade, 13.f, x + 22.f + textW, 198.f, gradeColor(now.kind), false);
     }
 
     if (journal_.banner().serial != shownBanner_) {

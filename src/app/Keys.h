@@ -73,6 +73,8 @@ inline std::optional<OrderKey> orderKeyFromKeyboard(const KeyPress &press) {
         return OrderKey::Speed2;
     case Key::Num3:
         return OrderKey::Speed3;
+    case Key::Num4:
+        return OrderKey::Speed4;
     case Key::H:
         return OrderKey::Hold;
     case Key::R:

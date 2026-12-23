@@ -263,6 +263,7 @@ std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const
 
     if (sample.type == PointerSample::Type::Move) {
         if (sample.device == PointerSample::Device::Mouse) {
+            state.overExit = inside && battle.exitOpen() && contains(battle.scenario().exit.rect, world);
             if (!inside) {
                 state.hover.reset();
             } else {
@@ -330,14 +331,23 @@ std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const
     return issued;
 }
 
+bool withdrawalShown(const Battle &battle, const OrderState &state) {
+    const Unit *general = battle.commander();
+    if (!battle.exitOpen() || battle.isOver() || general == nullptr || !isFighting(general->state)) {
+        return false;
+    }
+    return state.overExit ||
+           std::find(state.selected.begin(), state.selected.end(), general->id) != state.selected.end();
+}
+
 OrderEffect applyKey(OrderState &state, const Battle &battle, OrderKey key, const std::vector<float> &speeds) {
     OrderEffect effect;
     if (key == OrderKey::Space) {
         effect.toggleRun = true;
         return effect;
     }
-    if (key == OrderKey::Speed1 || key == OrderKey::Speed2 || key == OrderKey::Speed3) {
-        const std::size_t index = key == OrderKey::Speed1 ? 0 : key == OrderKey::Speed2 ? 1 : 2;
+    if (key >= OrderKey::Speed1 && key <= OrderKey::Speed4) {
+        const std::size_t index = static_cast<std::size_t>(key) - static_cast<std::size_t>(OrderKey::Speed1);
         if (index < speeds.size()) {
             effect.speed = speeds[index];
         }
@@ -520,6 +530,9 @@ std::optional<OrderKey> orderKeyFromScript(const std::string &action, const std:
     }
     if (name == "3") {
         return OrderKey::Speed3;
+    }
+    if (name == "4") {
+        return OrderKey::Speed4;
     }
     if (name == "h") {
         return OrderKey::Hold;

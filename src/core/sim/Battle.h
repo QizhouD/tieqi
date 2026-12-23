@@ -2,6 +2,7 @@
 
 #include "core/defs/ScenarioDef.h"
 #include "core/defs/UnitType.h"
+#include "core/rules/Terrain.h"
 #include "core/sim/Command.h"
 #include "core/sim/Event.h"
 #include "core/sim/Rng.h"
@@ -46,6 +47,16 @@ struct BattleResult {
     float rate = 0.f;
 };
 
+// What leaving now would bring: everyone already out, the general, and the free companies near the exit.
+struct Withdrawal {
+    float saved = 0.f;
+    float rate = 0.f;
+    Grade grade = Grade::None;
+    // Companies other than the general's that can still fight, and how many of them would follow.
+    int following = 0;
+    int companies = 0;
+};
+
 class Mind;
 
 class Battle {
@@ -66,12 +77,21 @@ class Battle {
     int phase() const { return phase_; }
     bool exitOpen() const { return exitOpen_; }
     Terrain terrainAt(Vec2 point) const;
+    // The ground under a company as it stands.
+    Ground groundOf(const Unit &unit) const;
+    const ScenarioDef &scenario() const { return scenario_; }
     bool isOver() const { return result_.over; }
     const BattleResult &result() const { return result_; }
     const BattleStats &stats() const { return stats_; }
     // Opening strength plus reinforcements created later. Fragments and split companies are not counted again.
     // Read-only.
     float enlisted(Side side) const;
+    // The Ming general whose fate decides the battle; null once gone from the scenario.
+    const Unit *commander() const;
+    // Whether this company goes along when the general withdraws: fighting order, out of contact, near the exit.
+    bool followsOut(const Unit &unit) const;
+    // The result if the general rode off this moment. Read-only.
+    Withdrawal withdrawalNow() const;
     // Whether the Japanese vanguard has been released. Read-only, for the dev tools.
     bool vanguardAggressive() const { return vanAggro_; }
     // How a company would attack a target from where it is, its standing order taken into account.
@@ -100,12 +120,17 @@ class Battle {
     void advancePhase();
     void spawnGroup(const std::string &groupId);
     void checkVictory();
-    const Unit *commander() const;
     int vanguardBroken() const;
     bool anyAlive(Side side) const;
     void moveUnit(Unit &unit);
     void routMove(Unit &unit);
+    static void advance(Unit &unit);
+    void slowDown(Unit &unit);
+    void breathe(Unit &unit, const Ground &ground, float slope);
+    void tire(Unit &unit, float amount);
+    bool fireThreeEyed(Unit &unit, Unit &target);
     void clampPos(Unit &unit) const;
+    Grade gradeOf(BattleEnd end, float rate) const;
     void contactsStep();
     void combatTick();
     void tryFire(Unit &shooter);

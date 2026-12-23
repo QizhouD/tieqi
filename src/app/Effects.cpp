@@ -133,6 +133,8 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
             hitStop_ = impactHitStopSec(ratio, reducedMotion);
             // Up close the soldiers' own hooves and falls raise the dust and clods (CombatFx).
             const bool close = blend >= 1.f;
+            // In a paddy it is mud and water that fly, not dust.
+            const bool wet = battle.terrainAt(event.pos) == Terrain::Paddy;
             const int count = close ? 0 : nearFxCount(impactDustCount(ratio), blend);
             for (int i = 0; i < count; ++i) {
                 Item dust;
@@ -144,6 +146,7 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
                 dust.vx = (next() - 0.5f) * 22.f * size;
                 dust.vy = (next() - 0.5f) * 22.f * size;
                 dust.span = 0.9f + next() * 0.6f;
+                dust.color = wet ? sf::Color{74, 62, 44} : sf::Color{120, 86, 50};
                 add(dust);
             }
             const int clods = close ? 0 : impactClodCount(ratio, blend);
@@ -162,6 +165,20 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
                 chip.span = 0.4f + next() * 0.3f;
                 chip.color = next() < 0.5f ? sf::Color{0xa8, 0x7e, 0x48} : sf::Color{0x5c, 0x46, 0x30};
                 add(chip);
+            }
+            for (int i = 0; wet && !close && i < 14; ++i) {
+                const float angle = next() * 2.f * std::numbers::pi_v<float>;
+                const float speed = (30.f + next() * 70.f) * size;
+                Item drop;
+                drop.kind = Kind::Chip;
+                drop.x = event.pos.x + (next() - 0.5f) * 20.f;
+                drop.y = event.pos.y + (next() - 0.5f) * 12.f;
+                drop.vx = std::cos(angle) * speed;
+                drop.vy = std::sin(angle) * speed * 0.7f;
+                drop.size = (1.6f + next() * 2.2f) * size;
+                drop.span = 0.4f + next() * 0.4f;
+                drop.color = i % 3 == 0 ? sf::Color{0xc6, 0xd2, 0xcc} : sf::Color{0x4c, 0x3e, 0x2a};
+                add(drop);
             }
             const bool pike = (event.flags & kPikeFront) != 0;
             const bool breaks = (event.flags & kBreaks) != 0;
@@ -333,6 +350,12 @@ void Effects::onEvents(const Battle &battle, const StringTable &strings, std::sp
                 floater({assaultAt->x, assaultAt->y - 28.f}, strings.text("fx.assault"), indigo(), 32.f);
             }
             break;
+        case Event::Type::OutOfShot:
+            floater({event.pos.x, event.pos.y - 24.f}, strings.text("fx.out_of_shot"), ink(), 16.f);
+            break;
+        case Event::Type::Blown:
+            floater({event.pos.x, event.pos.y - 24.f}, strings.text("fx.blown"), cinnabar(), 16.f);
+            break;
         case Event::Type::Breakaway:
         case Event::Type::Fled:
         case Event::Type::ScoutWarning:
@@ -387,7 +410,7 @@ void Effects::drawDust(sf::RenderTarget &target) const {
         }
         const float age = item.life / item.span;
         const float radius = item.radius + item.grow * item.life;
-        drawBlob(target, blob_, {item.x, item.y}, radius, withAlpha({120, 86, 50}, (1.f - age) * 0.42f));
+        drawBlob(target, blob_, {item.x, item.y}, radius, withAlpha(item.color, (1.f - age) * 0.42f));
     }
 }
 

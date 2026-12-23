@@ -1,4 +1,5 @@
 #include "../BattleAccess.h"
+#include "core/rules/Combat.h"
 #include "core/sim/Battle.h"
 #include "core/sim/Rng.h"
 #include "data/Load.h"
@@ -65,12 +66,18 @@ TEST_CASE("move reaches the point and then holds") {
             const float dx = unit.pos.x - 400.f;
             const float dy = unit.pos.y - 600.f;
             CHECK(std::sqrt(dx * dx + dy * dy) < 6.f);
-            CHECK(unit.speed == 0.f);
             arrived = true;
             break;
         }
     }
     CHECK(arrived);
+    // It rides out the last of its speed instead of stopping dead.
+    const Vec2 there = battle.unit(1).pos;
+    for (int i = 0; i < 6; ++i) {
+        battle.step();
+    }
+    CHECK(battle.unit(1).speed == 0.f);
+    CHECK(std::hypot(battle.unit(1).pos.x - there.x, battle.unit(1).pos.y - there.y) < 5.f);
 }
 
 TEST_CASE("cavalry turn rate and alignment follow the spec") {
@@ -89,8 +96,8 @@ TEST_CASE("cavalry turn rate and alignment follow the spec") {
     CHECK(diff > 0.6f);
     CHECK(diff < 1.4f);
     CHECK(near(unit.facing, facing1));
-    CHECK(near(unit.speed, 0.9375f * 0.8f));
-    const float travel = (0.9375f * 0.8f) * 0.65f * 0.8f;
+    CHECK(near(unit.speed, kCavalryAccel * 0.8f));
+    const float travel = unit.speed * 0.8f; // the speed shown is the speed ridden
     CHECK(near(unit.pos.x, pos0.x + std::cos(facing1) * travel));
     CHECK(near(unit.pos.y, pos0.y + std::sin(facing1) * travel));
     CHECK(unit.prevPos.x == pos0.x);
@@ -113,9 +120,11 @@ TEST_CASE("infantry turn rate and alignment follow the spec") {
     const float diff = std::fabs(facing1);
     CHECK(diff > 1.2f);
     CHECK(near(unit.facing, facing1));
-    const float speed = 0.390625f * 0.8f;
-    CHECK(near(unit.speed, speed));
-    const float travel = speed * 0.12f * 0.8f;
+    const float share = alignOf(UnitClass::Infantry, diff);
+    CHECK(share < 0.25f);
+    const float pace = battle.typeOf(unit).walk * share;
+    CHECK(near(unit.speed, std::min(kInfantryWalkAccel * 0.8f, pace)));
+    const float travel = unit.speed * 0.8f;
     CHECK(near(unit.pos.x, pos0.x + std::cos(facing1) * travel));
     CHECK(near(unit.pos.y, pos0.y + std::sin(facing1) * travel));
 }
