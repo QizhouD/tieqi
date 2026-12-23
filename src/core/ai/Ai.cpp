@@ -135,6 +135,9 @@ void Battle::aiThink() {
             }
         }
     }
+    if (scenario_.breakout.enabled) {
+        takeTurns(ming, japanese);
+    }
     for (UnitId id : japanese) {
         Mind(*this, units_[id], ming, japanese).think();
     }

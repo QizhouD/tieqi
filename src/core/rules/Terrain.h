@@ -38,8 +38,25 @@ inline bool contains(const Ellipse &hill, Vec2 point) {
     return alongX * alongX + alongY * alongY < 1.f;
 }
 
-// Paddy (including the edge), hill ellipse, then road. The first hit wins.
+// How far a point is from the crest line of a ridge.
+inline float distanceToRidge(const RidgeDef &ridge, Vec2 point) {
+    float nearest = 1.0e9f;
+    for (std::size_t i = 0; i + 1 < ridge.points.size(); ++i) {
+        nearest = std::min(nearest, distanceToSegment(point, ridge.points[i], ridge.points[i + 1]));
+    }
+    return nearest;
+}
+
+inline bool steepAt(const MapDef &map, Vec2 point) {
+    return std::any_of(map.ridges.begin(), map.ridges.end(),
+                       [&](const RidgeDef &ridge) { return distanceToRidge(ridge, point) < ridge.halfWidth; });
+}
+
+// Steep heights, paddy (including the edge), hill ellipse, then road. The first hit wins.
 inline Terrain terrainAt(const MapDef &map, Vec2 point) {
+    if (steepAt(map, point)) {
+        return Terrain::Steep;
+    }
     for (const Aabb &paddy : map.paddies) {
         if (contains(paddy, point)) {
             return Terrain::Paddy;
@@ -66,6 +83,8 @@ inline float terrainSpeed(UnitClass unitClass, Terrain terrain) {
         return cavalry ? kTerrainPaddyCavalry : kTerrainPaddyInfantry;
     case Terrain::Hill:
         return cavalry ? kTerrainHillCavalry : kTerrainHillInfantry;
+    case Terrain::Steep:
+        return cavalry ? kTerrainSteepCavalry : kTerrainSteepInfantry;
     case Terrain::Road:
         return kTerrainRoad;
     case Terrain::Open:
@@ -74,7 +93,7 @@ inline float terrainSpeed(UnitClass unitClass, Terrain terrain) {
     return kTerrainOpen;
 }
 
-// Height above the plain, for the rules: 0 at a hill's edge, rising evenly to the middle.
+// Height above the plain, for the rules: 0 at the edge of a hill or a ridge, rising evenly to the middle.
 inline float heightAt(const MapDef &map, Vec2 point) {
     float height = 0.f;
     for (const Ellipse &hill : map.hills) {
@@ -85,17 +104,21 @@ inline float heightAt(const MapDef &map, Vec2 point) {
             height = std::max(height, (1.f - out) * std::min(hill.rx, hill.ry));
         }
     }
+    for (const RidgeDef &ridge : map.ridges) {
+        height = std::max(height, ridge.halfWidth - distanceToRidge(ridge, point));
+    }
     return height;
 }
 
 // 1 fully above, -1 fully below, 0 level.
 inline float above(float mine, float theirs) { return std::clamp((mine - theirs) / kHeightFull, -1.f, 1.f); }
 
-// The ground under a whole company, not just its middle. paddy and hill are the shares of the company on them. A road
-// is a matter of the middle alone: it is narrower than any front, and companies string out along it.
+// The ground under a whole company, not just its middle. paddy, hill, and steep are the shares of the company on them.
+// A road is a matter of the middle alone: it is narrower than any front, and companies string out along it.
 struct Ground {
     float paddy = 0.f;
     float hill = 0.f;
+    float steep = 0.f;
     bool road = false;
     float height = 0.f;
 };
@@ -105,21 +128,25 @@ inline Ground groundAt(const MapDef &map, Vec2 pos, float facing, float depth, f
     const Vec2 side = Vec2{-std::sin(facing), std::cos(facing)} * (frontage * 0.5f * kGroundSampleReach);
     int paddy = 0;
     int hill = 0;
+    int steep = 0;
     Ground ground;
     for (int row = -1; row <= 1; ++row) {
         for (int column = -1; column <= 1; ++column) {
             const Vec2 point = pos + ahead * static_cast<float>(row) + side * static_cast<float>(column);
-            const bool wet = std::any_of(map.paddies.begin(), map.paddies.end(),
-                                         [&](const Aabb &box) { return contains(box, point); });
+            const bool sheer = steepAt(map, point);
+            const bool wet = !sheer && std::any_of(map.paddies.begin(), map.paddies.end(),
+                                                   [&](const Aabb &box) { return contains(box, point); });
             const float height = heightAt(map, point);
             paddy += wet ? 1 : 0;
-            hill += !wet && height > 0.f ? 1 : 0;
+            steep += sheer ? 1 : 0;
+            hill += !wet && !sheer && height > 0.f ? 1 : 0;
             ground.height += height / 9.f;
         }
     }
     ground.road = terrainAt(map, pos) == Terrain::Road;
     ground.paddy = static_cast<float>(paddy) / 9.f;
     ground.hill = static_cast<float>(hill) / 9.f;
+    ground.steep = static_cast<float>(steep) / 9.f;
     return ground;
 }
 
@@ -133,8 +160,9 @@ inline float slopeAlong(const MapDef &map, Vec2 pos, float facing) {
 inline float groundSpeed(UnitClass unitClass, const Ground &ground, float slope) {
     const float rough = terrainSpeed(unitClass, Terrain::Hill);
     const float hill = rough + (kTerrainDownhill - rough) * std::max(0.f, -slope);
-    const float rest = 1.f - ground.paddy - ground.hill;
+    const float rest = 1.f - ground.paddy - ground.hill - ground.steep;
     return ground.paddy * terrainSpeed(unitClass, Terrain::Paddy) + ground.hill * hill +
+           ground.steep * terrainSpeed(unitClass, Terrain::Steep) +
            rest * terrainSpeed(unitClass, ground.road ? Terrain::Road : Terrain::Open);
 }
 

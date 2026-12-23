@@ -59,7 +59,7 @@ std::uint32_t ticksFromSeconds(float seconds) {
 } // namespace
 
 Battle::Battle(const GameDefs &defs, const ScenarioDef &scenario, std::uint64_t seed, BattleOptions opts)
-    : defs_(defs), scenario_(scenario), options_(opts), rng_(seed) {
+    : defs_(defs), scenario_(scenario), options_(opts), routes_(scenario_.map), rng_(seed) {
     for (const Placement &place : scenario_.deployment) {
         const UnitType &type = defs_.types.at(place.type);
         Unit unit;
@@ -95,6 +95,14 @@ Battle::Battle(const GameDefs &defs, const ScenarioDef &scenario, std::uint64_t 
         units_.push_back(std::move(unit));
     }
     reinforcementArrived_.assign(scenario_.flow.reinforcements.size(), false);
+    if (scenario_.breakout.enabled) {
+        ambushOut_.assign(scenario_.breakout.ambush.size(), false);
+        flipped_ = rng_.uniform() < 0.5f;
+        for (Unit &unit : units_) {
+            unit.duty = unit.vanguard ? AiDuty::Bait : AiDuty::None;
+        }
+    }
+    fogStep();
 }
 
 void Battle::submit(Command cmd) {
@@ -131,6 +139,7 @@ void Battle::step() {
     if (tick_ % 5 == 0) {
         combatTick();
     }
+    fogStep();
     checkVictory();
 }
 
@@ -162,6 +171,16 @@ Withdrawal Battle::withdrawalNow() const {
     Withdrawal now;
     now.saved = stats_.exitedMen;
     const Unit *general = commander();
+    if (scenario_.breakout.enabled) {
+        // Nobody follows by himself: only the men already out count.
+        for (const Unit &unit : units_) {
+            now.companies += unit.side == Side::Ming && &unit != general && fighting(unit) ? 1 : 0;
+        }
+        now.saved = stats_.exitedMen - stats_.exitedRelief;
+        now.rate = broughtOut();
+        now.grade = gradeOf(BattleEnd::Withdrawn, now.rate);
+        return now;
+    }
     for (const Unit &unit : units_) {
         if (unit.side != Side::Ming || !fighting(unit)) {
             continue;
@@ -188,7 +207,13 @@ Grade Battle::gradeOf(BattleEnd end, float rate) const {
     if (end != BattleEnd::Withdrawn) {
         return Grade::Defeat;
     }
-    if (rate >= scenario_.result.decisiveRate && stats_.brokenJp >= scenario_.result.decisiveEnemyBroken) {
+    if (scenario_.breakout.enabled && !lured_) {
+        return Grade::Pyrrhic;
+    }
+    // The column that came to help has to get home as well.
+    const bool relieved = !scenario_.breakout.enabled ||
+                          (reliefMen_ > 0.f && stats_.exitedRelief >= scenario_.breakout.relief.keep * reliefMen_);
+    if (relieved && rate >= scenario_.result.decisiveRate && stats_.brokenJp >= scenario_.result.decisiveEnemyBroken) {
         return Grade::Decisive;
     }
     return rate >= scenario_.result.minorRate ? Grade::Minor : Grade::Pyrrhic;
@@ -276,7 +301,17 @@ std::uint64_t Battle::stateHash() const {
         if (unit.post) {
             mixPod(hash, *unit.post);
         }
+        const std::uint32_t corners = static_cast<std::uint32_t>(unit.route.size());
+        mixPod(hash, corners);
+        for (const Vec2 &corner : unit.route) {
+            mixPod(hash, corner);
+        }
         mixPod(hash, unit.stance);
+        mixPod(hash, unit.duty);
+        mixPod(hash, unit.turnSec);
+        mixBool(hash, unit.seen);
+        mixPod(hash, unit.seenSec);
+        mixPod(hash, unit.lastSeen);
         mixPod(hash, unit.tactic);
         mixPod(hash, unit.formation);
         mixPod(hash, unit.formSec);
@@ -343,7 +378,8 @@ void Battle::apply(const Command &cmd) {
         return;
     }
     if (cmd.type == Command::Type::Attack) {
-        if (cmd.target >= units_.size() || !alive(units_[cmd.target]) || units_[cmd.target].side == Side::Ming) {
+        if (cmd.target >= units_.size() || !alive(units_[cmd.target]) || units_[cmd.target].side == Side::Ming ||
+            !units_[cmd.target].seen) {
             return;
         }
         for (Unit *unit : selected) {
@@ -496,6 +532,7 @@ void Battle::moveUnit(Unit &unit) {
     }
 
     Vec2 goal = unit.pos;
+    Vec2 heading = unit.pos;
     bool hasGoal = false;
     bool charge = false;
     float distance = 0.f;
@@ -508,15 +545,28 @@ void Battle::moveUnit(Unit &unit) {
             slowDown(unit);
             return;
         }
-        goal = units_[unit.order.target].pos;
+        const Unit &target = units_[unit.order.target];
+        // The Ming ride for where they last saw a company, and give up when it is not there.
+        const bool lost = unit.side == Side::Ming && !target.seen;
+        goal = lost ? target.lastSeen : target.pos;
         hasGoal = true;
         distance = length(goal - unit.pos);
+        if (lost && distance < kLostTargetMeters) {
+            unit.order = {};
+            unit.order.face = unit.facing;
+            unit.act = RiderAct::None;
+            unit.charging = false;
+            slowDown(unit);
+            return;
+        }
         if (unit.act == RiderAct::Circle || unit.act == RiderAct::Swing) {
             rideRound(unit, units_[unit.order.target]);
             return;
         }
+        heading = steer(unit, goal);
         const float reach = cavalry ? kCavalryChargeMeters : kInfantryChargeMeters;
-        if (type.run > 0.f) {
+        // Nobody gallops round a corner into the enemy.
+        if (type.run > 0.f && unit.route.size() <= 1) {
             charge = unit.charging ? distance < reach * kChargeKeep
                                    : (readyToCharge(unit) && distance > kChargeMinMeters && distance < reach);
         }
@@ -528,9 +578,11 @@ void Battle::moveUnit(Unit &unit) {
             slowDown(unit);
             return;
         }
+        heading = steer(unit, goal);
         hasGoal = true;
     }
     if (!hasGoal) {
+        unit.route.clear();
         unit.charging = false;
         // Pull up along the way it was going before turning to face anything.
         slowDown(unit);
@@ -548,7 +600,7 @@ void Battle::moveUnit(Unit &unit) {
     }
 
     unit.stillSec = 0.f;
-    const float want = directionOf(unit.pos, goal);
+    const float want = directionOf(unit.pos, heading);
     unit.facing = turnToward(unit.facing, want, type.turn * (charge ? kChargeTurn : 1.f) * kTickSeconds);
     const float diff = std::fabs(angDiff(want, unit.facing));
     if (charge) {
@@ -573,6 +625,25 @@ void Battle::moveUnit(Unit &unit) {
         }
     }
     clampPos(unit);
+}
+
+Vec2 Battle::steer(Unit &unit, Vec2 goal) {
+    if (!routes_.needed()) {
+        return goal;
+    }
+    if (!crossesSteep(scenario_.map, unit.pos, goal, kRouteBrush)) {
+        unit.route.clear();
+        return goal;
+    }
+    const Vec2 drift = goal - unit.routeGoal;
+    if (unit.route.empty() || dot(drift, drift) > kRouteDrift * kRouteDrift) {
+        unit.route = routes_.find(scenario_.map, unit.pos, goal);
+        unit.routeGoal = goal;
+    }
+    while (unit.route.size() > 1 && length(unit.route.front() - unit.pos) < kRouteTurn) {
+        unit.route.erase(unit.route.begin());
+    }
+    return unit.route.size() > 1 ? unit.route.front() : goal;
 }
 
 void Battle::advance(Unit &unit) {
@@ -740,7 +811,23 @@ void Battle::routMove(Unit &unit) {
     const bool cavalry = type.cls == UnitClass::Cavalry;
     unit.routSec += kTickSeconds;
     unit.charging = false;
+    Vec2 home = unit.side == Side::Ming ? Vec2{scenario_.exit.rect.x + scenario_.exit.rect.w * 0.5f, 0.f}
+                                        : Vec2{unit.pos.x, scenario_.map.height};
+    if (scenario_.breakout.enabled && unit.side == Side::Jp) {
+        // The broken run for the nearest valley their own side holds.
+        const std::vector<Vec2> &spots = scenario_.breakout.refill.spots;
+        home = *std::min_element(spots.begin(), spots.end(),
+                                 [&](Vec2 a, Vec2 b) { return length(a - unit.pos) < length(b - unit.pos); });
+        if (length(home - unit.pos) < kHavenMeters) {
+            fled(unit);
+            return;
+        }
+    }
     Vec2 dir{0.f, unit.side == Side::Ming ? -1.f : 1.f};
+    if (routes_.needed()) {
+        const float bearing = directionOf(unit.pos, steer(unit, home));
+        dir = {std::cos(bearing), std::sin(bearing)};
+    }
     if (const Unit *enemy = nearestEnemy(unit, -1.f)) {
         const Vec2 away = unit.pos - enemy->pos;
         const float distance = length(away);
@@ -1080,6 +1167,11 @@ void Battle::withdraw(Unit &unit) {
         return;
     }
     stats_.exitedMen += unit.men;
+    stats_.exitedCompanies += 1;
+    const UnitId company = unit.origin == kNoUnit ? unit.id : unit.origin;
+    if (std::find(reliefIds_.begin(), reliefIds_.end(), company) != reliefIds_.end()) {
+        stats_.exitedRelief += unit.men;
+    }
     unit.state = UnitState::Gone;
     unit.gone = GoneReason::Withdrawn;
     emit(Event::Type::Withdrawn, unit.id, unit.pos);
@@ -1403,6 +1495,10 @@ void Battle::advancePhase() {
         entered.value = 1.f;
         events_.push_back(entered);
     }
+    if (scenario_.breakout.enabled && !result_.over) {
+        advanceBreakout();
+        return;
+    }
     if (!scenario_.flow.enabled || result_.over) {
         return;
     }
@@ -1498,6 +1594,10 @@ void Battle::checkVictory() {
     if (result_.over) {
         return;
     }
+    if (scenario_.breakout.enabled) {
+        breakoutVictory();
+        return;
+    }
     const Unit *ming = commander();
     BattleEnd end = BattleEnd::None;
     if (ming != nullptr && !alive(*ming)) {
@@ -1531,7 +1631,11 @@ void Battle::checkVictory() {
         }
     }
     const float rate = totalMing_ > 0.f ? saved / totalMing_ : 0.f;
-    const Grade grade = gradeOf(end, rate);
+    finish(end, saved, rate, gradeOf(end, rate));
+}
+
+void Battle::finish(BattleEnd end, float saved, float rate, Grade grade) {
+    const Unit *ming = commander();
     result_.over = true;
     result_.end = end;
     result_.grade = grade;

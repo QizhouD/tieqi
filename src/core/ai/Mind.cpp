@@ -49,6 +49,9 @@ constexpr Node kCounter = act("counter", call<&Mind::counter>);
 constexpr Node kLead = act("lead", call<&Mind::lead>);
 constexpr Node kPost = act("post", call<&Mind::post>);
 
+constexpr Node kGiveGround = act("give ground", call<&Mind::giveGround>);
+constexpr Node kPress = act("press", call<&Mind::press>);
+
 constexpr std::array kPursuer{kEngaged, kBlind, kEntering, kRegroup, kPursue};
 constexpr std::array kGunner{kEngaged, kBlind, kEntering, kRegroup, kBrace, kAssault, kFallBack, kPost};
 constexpr std::array kSpears{kEngaged, kBlind,   kEntering, kRegroup, kRing,
@@ -61,6 +64,18 @@ constexpr Node kGunnerTree = select("gunner", kGunner);
 constexpr Node kSpearTree = select("spears", kSpears);
 constexpr Node kSamuraiTree = select("samurai", kSamurai);
 constexpr Node kVanLeaderTree = select("vanguard general", kVanLeader);
+
+// The breakout battle: the bait falls back before it fights on, the ring closes and takes turns. The blockers keep the
+// trees of their arms, since holding ground is all they do.
+constexpr std::array kBait{kEngaged, kBlind,      kEntering, kRegroup, kRing,
+                           kBrace,   kGiveGround, kFallBack, kCounter, kPost};
+constexpr std::array kBaitLead{kEngaged, kBlind, kEntering, kRegroup, kBrace, kGiveGround, kFallBack, kCounter, kLead};
+constexpr std::array kPresser{kEngaged, kBlind, kEntering, kRegroup, kRing, kBrace, kFallBack, kCounter, kPress};
+constexpr std::array kPressGuns{kEngaged, kBlind, kEntering, kRegroup, kBrace, kFallBack, kPress};
+constexpr Node kBaitTree = select("bait", kBait);
+constexpr Node kBaitLeadTree = select("bait general", kBaitLead);
+constexpr Node kPressTree = select("press", kPresser);
+constexpr Node kPressGunTree = select("press guns", kPressGuns);
 
 // Horse with an attack order.
 constexpr std::array kOpening{act("opening shown", call<&Mind::openingShown>), act("swing out", call<&Mind::swingOut>)};
@@ -95,6 +110,15 @@ const Node &treeOf(AiRole role) {
 } // namespace
 
 void Mind::think() {
+    const AiRole role = battle_.typeOf(unit_).ai;
+    if (unit_.duty == AiDuty::Bait) {
+        run(role == AiRole::VanGeneral ? kBaitLeadTree : kBaitTree, *this);
+        return;
+    }
+    if (unit_.duty == AiDuty::Press && role != AiRole::MainGeneral) {
+        run(role == AiRole::Gunner ? kPressGunTree : kPressTree, *this);
+        return;
+    }
     const bool terrain = battle_.scenario_.ai.doctrine == AiDoctrine::Terrain;
     run(terrain ? treeOf(battle_.typeOf(unit_).ai) : kPursuerTree, *this);
 }

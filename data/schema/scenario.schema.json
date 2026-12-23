@@ -15,6 +15,67 @@
     "deployment": { "type": "array" },
     "groups": { "type": "object" },
     "flow": { "type": "object" },
+    "breakout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "attackers", "refill", "relief"],
+      "properties": {
+        "basin": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+        "share": { "type": "number" },
+        "linger_sec": { "type": "number" },
+        "latest_sec": { "type": "number" },
+        "bait_line": { "type": "array", "minItems": 1 },
+        "ambush": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["spawn_group", "duty", "after_sec", "mirror"],
+            "properties": {
+              "spawn_group": { "type": "string" },
+              "duty": { "enum": ["block", "press"] },
+              "after_sec": { "type": "number" },
+              "mirror": { "type": "boolean" }
+            }
+          }
+        },
+        "hold_after_sec": { "type": "number" },
+        "attackers": { "type": "integer", "minimum": 1 },
+        "refill": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["every_sec", "least_sec", "cap", "types", "spots", "label_key"],
+          "properties": {
+            "every_sec": { "type": "number", "exclusiveMinimum": 0 },
+            "least_sec": { "type": "number", "exclusiveMinimum": 0 },
+            "cap": { "type": "integer" },
+            "types": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+            "spots": { "type": "array", "minItems": 1 },
+            "label_key": { "type": "string" }
+          }
+        },
+        "relief": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below", "keep"],
+          "properties": {
+            "spawn_group": { "type": "string" },
+            "at_sec": { "type": "number" },
+            "earliest_sec": { "type": "number" },
+            "commander_men_below": { "type": "number" },
+            "army_men_below": { "type": "number" },
+            "keep": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
+    "fog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sight"],
+      "properties": { "sight": { "type": "number", "exclusiveMinimum": 0 } }
+    },
     "ai": {
       "type": "object",
       "additionalProperties": false,
@@ -37,7 +98,9 @@
           "id": { "type": "string" },
           "name_key": { "type": "string" },
           "enemy_morale": { "type": "number" },
-          "vanguard_delay_sec": { "type": "number" }
+          "vanguard_delay_sec": { "type": "number" },
+          "attackers": { "type": "integer" },
+          "relief_delay_sec": { "type": "number" }
         }
       }
     },

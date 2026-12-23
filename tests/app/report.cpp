@@ -340,7 +340,9 @@ TEST_CASE("the grade hint tells the scenario's own thresholds") {
     grades.decisiveRate = 0.6f;
     grades.decisiveEnemyBroken = 6;
     grades.minorRate = 0.35f;
-    CHECK(gradeHint(table, grades) == "60 6 35");
+    ScenarioDef scenario;
+    scenario.result = grades;
+    CHECK(gradeHint(table, scenario) == "60 6 35");
 }
 
 TEST_CASE("the roster tells a horse company's wind, its shot, and the ground under it") {

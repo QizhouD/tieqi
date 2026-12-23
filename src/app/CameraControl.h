@@ -36,7 +36,8 @@ class CameraControl {
         }
         if (sample.type == PointerSample::Type::Down) {
             if (!insideField(sample.x, sample.y) ||
-                (sample.button != kPointerMiddle && !(sample.button == kPointerRight && zoom_.level > kMinZoom))) {
+                (sample.button != kPointerMiddle &&
+                 !(sample.button == kPointerRight && !wholeMap(zoom_, mapW, mapH)))) {
                 return result;
             }
             pressing_ = true;

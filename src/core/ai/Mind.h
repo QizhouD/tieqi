@@ -37,6 +37,10 @@ class Mind {
     bool lead();
     bool post();
 
+    // ---- Siege.cpp: the breakout battle
+    bool giveGround();
+    bool press();
+
     // ---- Riders.cpp: how horse carries out an attack order
     bool noTarget();
     bool committed();

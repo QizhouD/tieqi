@@ -31,7 +31,8 @@ struct Args {
 };
 
 void usage() {
-    std::cerr << "tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted\n"
+    std::cerr << "tq_headless --scenario byeokjegwan|breakout --seed 1 --runs 30\n"
+              << "            --policy passive|scripted|raid|wait|skirmish|breakout|dash\n"
               << "            [--no-ai] [--doctrine pursue|terrain] [--difficulty easy|normal|hard] [--max-ticks "
                  "18000] [--out runs.csv] [--replay-dir "
                  "replays/]\n"
@@ -68,8 +69,12 @@ bool parse(int argc, char **argv, Args &args) {
                 args.policy = tq::PolicyKind::Wait;
             } else if (value == "skirmish") {
                 args.policy = tq::PolicyKind::Skirmish;
+            } else if (value == "breakout") {
+                args.policy = tq::PolicyKind::Breakout;
+            } else if (value == "dash") {
+                args.policy = tq::PolicyKind::Dash;
             } else {
-                std::cerr << "policy must be passive, scripted, raid, wait, or skirmish\n";
+                std::cerr << "policy must be passive, scripted, raid, wait, skirmish, breakout, or dash\n";
                 return false;
             }
         } else if (flag == "--doctrine") {

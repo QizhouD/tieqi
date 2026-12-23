@@ -18,12 +18,15 @@ add_library(tq_core STATIC
     src/core/core.cpp
     src/core/sim/Rng.cpp
     src/core/sim/Battle.cpp
+    src/core/sim/Breakout.cpp
     src/core/ai/Ai.cpp
     src/core/ai/Ground.cpp
     src/core/ai/Mind.cpp
     src/core/ai/Riders.cpp
+    src/core/ai/Siege.cpp
     src/core/rules/Combat.cpp
-    src/core/rules/Preview.cpp)
+    src/core/rules/Preview.cpp
+    src/core/rules/Route.cpp)
 target_include_directories(tq_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 tq_apply_warnings(tq_core)
 
@@ -61,6 +64,8 @@ add_executable(tieqi
     src/app/Synth.cpp
     src/app/MapDetail.cpp
     src/app/MapView.cpp
+    src/app/Minimap.cpp
+    src/app/Fog.cpp
     src/app/UnitView.cpp
     src/app/Orders.cpp
     src/app/Report.cpp
@@ -136,6 +141,8 @@ if(TQ_BUILD_TESTS)
         tests/placeholder.cpp
         tests/core/geometry.cpp
         tests/core/terrain.cpp
+        tests/core/route.cpp
+        tests/core/breakout.cpp
         tests/data/load.cpp
         tests/core/sim.cpp
         tests/core/combat.cpp
@@ -161,11 +168,15 @@ if(TQ_BUILD_TESTS)
         tests/app/l10n.cpp
         tests/app/camera.cpp
         tests/app/map_detail.cpp
+        tests/app/large_map.cpp
+        tests/app/fog.cpp
         tests/app/soldiers.cpp
         tests/app/unitcard.cpp
         tests/app/soldier_layer.cpp
         tests/app/figures.cpp
         src/app/MapDetail.cpp
+        src/app/Minimap.cpp
+    src/app/Fog.cpp
         src/app/TextCache.cpp
         src/app/dev/Intent.cpp
         src/app/Launch.cpp

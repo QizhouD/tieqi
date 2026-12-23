@@ -133,6 +133,8 @@ class Journal {
     const BannerCopy &banner() const { return banner_; }
 
   private:
+    void raise(const Battle &battle, const StringTable &strings, const std::string &key);
+
     std::vector<LogEntry> lines_;
     std::vector<LogEntry> important_;
     std::vector<UnitId> volleys_;
@@ -157,7 +159,10 @@ ArmyCard armyCard(const StringTable &strings, const Battle &battle);
 
 std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTable &strings);
 // What the grades ask for, with the scenario's own thresholds.
-std::string gradeHint(const StringTable &strings, const ResultDef &grades);
+std::string gradeHint(const StringTable &strings, const ScenarioDef &scenario);
+// The acts of the scenario, and the name of one.
+int lastPhase(const ScenarioDef &scenario);
+std::string phaseName(const StringTable &strings, const ScenarioDef &scenario, int phase);
 // One line on what the chosen level changes, and that the grades ask for the same everywhere.
 std::string difficultyNote(const StringTable &strings, const DifficultyDef &level);
 
@@ -168,6 +173,8 @@ struct WithdrawalCard {
     Grade kind = Grade::None;
 };
 WithdrawalCard withdrawalCard(const StringTable &strings, const Battle &battle);
+EndCard formatEnd(const StringTable &strings, const Battle &battle, const std::vector<std::string> &followers,
+                  const std::vector<LogEntry> &important);
 EndCard formatEnd(const StringTable &strings, const BattleResult &result, const BattleStats &stats, float enlistedMing,
                   float battleSeconds, const std::vector<std::string> &followers,
                   const std::vector<LogEntry> &important);

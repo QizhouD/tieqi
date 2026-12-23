@@ -1,6 +1,7 @@
 #include "app/SoldierView.h"
 
 #include "app/Crests.h"
+#include "app/Fog.h"
 
 #include <SFML/Graphics/RenderStates.hpp>
 
@@ -209,6 +210,9 @@ void SoldierView::drawBanners(sf::RenderTarget &target, const Battle &battle, co
     };
     std::vector<Placed> placed;
     for (const Unit &unit : battle.units()) {
+        if (!shown(unit)) {
+            continue;
+        }
         const Banner banner = unitBanner(battle, unit, alpha, animTime);
         if (banner.kind != BannerKind::None) {
             placed.push_back({banner, unit.id});

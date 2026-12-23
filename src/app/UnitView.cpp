@@ -1,6 +1,7 @@
 #include "app/UnitView.h"
 
 #include "app/ArmIcons.h"
+#include "app/Fog.h"
 #include "app/Pieces.h"
 #include "app/TextCache.h"
 #include "core/rules/Preview.h"
@@ -537,8 +538,13 @@ void drawOrders(sf::RenderTarget &target, const Battle &battle, const OrderState
         }
         const Pose pose = interpolatedPose(unit, alpha);
         if (unit.order.type == Order::Type::Move) {
-            appendRoute(lines, battle.scenario().map, pose.pos, unit.order.point, 1.4f / sc, 6.f / sc, 5.f / sc, ink,
-                        sc);
+            Vec2 from = pose.pos;
+            for (std::size_t corner = 0; corner + 1 < unit.route.size(); ++corner) {
+                appendRoute(lines, battle.scenario().map, from, unit.route[corner], 1.4f / sc, 6.f / sc, 5.f / sc, ink,
+                            sc);
+                from = unit.route[corner];
+            }
+            appendRoute(lines, battle.scenario().map, from, unit.order.point, 1.4f / sc, 6.f / sc, 5.f / sc, ink, sc);
             constexpr int steps = 24;
             std::vector<Vec2> ring;
             ring.reserve(static_cast<std::size_t>(steps) + 1);
@@ -554,8 +560,8 @@ void drawOrders(sf::RenderTarget &target, const Battle &battle, const OrderState
             if (targetUnit.state == UnitState::Gone) {
                 continue;
             }
-            const Pose targetPose = interpolatedPose(targetUnit, alpha);
-            const Vec2 tip = stopShort(pose.pos, targetPose.pos, 22.f);
+            const Vec2 aim = shown(targetUnit) ? interpolatedPose(targetUnit, alpha).pos : targetUnit.lastSeen;
+            const Vec2 tip = stopShort(pose.pos, aim, 22.f);
             appendArrow(lines, battle.scenario().map, pose.pos, tip, attack, 2.f / sc, 9.f / sc, 0.f, 0.f, sc);
         }
     }
@@ -660,7 +666,7 @@ void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFo
     const float sc = std::max(window.pixelsPerMeter(), 1e-3f);
     sf::VertexArray blocks(sf::PrimitiveType::Triangles);
     for (const Unit &unit : battle.units()) {
-        if (unit.state == UnitState::Gone || nearBlend >= 1.f) {
+        if (unit.state == UnitState::Gone || !shown(unit) || nearBlend >= 1.f) {
             continue;
         }
         appendBlock(blocks, unit, alpha, sc, 1.f - nearBlend);
@@ -669,14 +675,14 @@ void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFo
     if (afterBlocks) {
         afterBlocks();
     }
-    if (withdrawalShown(battle, orders)) {
+    if (withdrawalShown(battle, orders) && battle.scenario().exit.followRadius > 0.f) {
         drawFollowCircle(window.target(), battle, sc);
     }
     drawOrders(window.target(), battle, orders, alpha, sc);
     if (nearBlend > 0.f) {
         sf::VertexArray boxes(sf::PrimitiveType::Triangles);
         for (const Unit &unit : battle.units()) {
-            if (unit.state == UnitState::Gone || (!allBoxes && !chosen(orders.selected, unit.id))) {
+            if (unit.state == UnitState::Gone || !shown(unit) || (!allBoxes && !chosen(orders.selected, unit.id))) {
                 continue;
             }
             const Pose pose = interpolatedPose(unit, alpha);
@@ -697,7 +703,7 @@ void UnitView::draw(Window &window, const Battle &battle, const sf::Font &bodyFo
     const float farOpacity = 1.f - std::clamp(nearBlend, 0.f, 1.f);
     auto drawSide = [&](Side side) {
         for (const Unit &unit : battle.units()) {
-            if (unit.state == UnitState::Gone || unit.side != side) {
+            if (unit.state == UnitState::Gone || !shown(unit) || unit.side != side) {
                 continue;
             }
             const UnitType &type = battle.typeOf(unit);

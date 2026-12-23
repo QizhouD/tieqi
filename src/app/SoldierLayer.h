@@ -168,6 +168,9 @@ class SoldierLayer {
         Vec2 shotFrom{};
         // How sharply a column is turning, radians per metre ridden, evened out over time.
         float bend = 0.f;
+        // How far the company has come out of the fog, 0 to 1.
+        float clear = 1.f;
+        float wasClear = 1.f;
     };
     struct Stray {
         Vec2 pos{};

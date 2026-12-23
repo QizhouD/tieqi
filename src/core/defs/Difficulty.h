@@ -28,6 +28,12 @@ inline void applyDifficulty(GameDefs &defs, ScenarioDef &scenario, const Difficu
         }
     }
     scenario.ai.vanguardHoldSec = std::max(0.f, scenario.ai.vanguardHoldSec + difficulty.vanguardDelaySec);
+    if (scenario.breakout.enabled) {
+        scenario.breakout.attackers = std::max(1, scenario.breakout.attackers + difficulty.attackers);
+        ReliefDef &relief = scenario.breakout.relief;
+        relief.atSec = std::max(0.f, relief.atSec + difficulty.reliefDelaySec);
+        relief.earliestSec = std::max(0.f, relief.earliestSec + difficulty.reliefDelaySec);
+    }
 }
 
 } // namespace tq

@@ -55,9 +55,20 @@ struct Unit {
     bool vanguard = false;
     bool deploying = false;
     UnitId origin = kNoUnit;
+    // Corners still to turn on the way round the steep heights, and the goal they lead to. Empty when the way is clear.
+    std::vector<Vec2> route;
+    Vec2 routeGoal{};
     // The ground this unit defends, chosen by the terrain doctrine.
     std::optional<Vec2> post;
     AiStance stance = AiStance::None;
+    AiDuty duty = AiDuty::None;
+    // Above zero while it is this company's turn to attack the ring; below zero while it rests from its last turn.
+    float turnSec = 0.f;
+    // What the Ming know of a Japanese company under fog (B3): whether they see it now, how much longer it stays in
+    // view, and where it was last seen. Always seen without fog.
+    bool seen = true;
+    float seenSec = 0.f;
+    Vec2 lastSeen{};
     // The player's standing choice for this company's attacks.
     Tactic tactic = Tactic::Auto;
     Formation formation = Formation::Line;

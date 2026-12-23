@@ -223,10 +223,11 @@ void App::stepSim() {
     poses_.clear();
     soldiers_.layout(*battle_, 1.f, poses_);
     combatFx_.onTick(soldiers_, poses_, data_.scenario.map);
-    noteEvents(orders_, *battle_, events);
-    hud_.note(*battle_, active(), events);
-    effects_.onEvents(*battle_, active(), events, reducedMotion_, nearBlend(camera_.zoom()), assaultPoint());
-    for (const Event &event : events) {
+    const std::vector<Event> known = shownEvents(*battle_, events);
+    noteEvents(orders_, *battle_, known);
+    hud_.note(*battle_, active(), known);
+    effects_.onEvents(*battle_, active(), known, reducedMotion_, nearBlend(camera_.zoom()), assaultPoint());
+    for (const Event &event : known) {
         playEventAudio(audio_, event);
     }
     soundscape_.onTick(listener(), soldiers_, poses_);
@@ -297,6 +298,7 @@ void App::drawFrame() {
     const TextStyle floater = textStyle(active().language, TextRole::Floater);
     const float alpha = std::clamp(accumulator_, 0.f, 1.f);
     const float blend = nearBlend(camera_.zoom());
+    fog_.draw(window_.target(), sf::Transform::Identity);
     unitView_.draw(
         window_, *battle_, fontFor(active(), body.face), soundTime_, alpha, orders_,
         [&] {
@@ -316,6 +318,14 @@ void App::drawFrame() {
     window_.beginMap();
     dev_.drawOverlay(window_.target(), *battle_, data_.defs, alpha);
 #endif
+    if (!battleOverlay(*battle_, running_)) {
+        window_.beginUi();
+        minimap_.draw(window_.target(), *battle_, camera_.zoom(), alpha,
+                      [this](sf::RenderTarget &target, const sf::Transform &place) {
+                          mapView_.drawPlan(target, place);
+                          fog_.draw(target, place);
+                      });
+    }
     window_.beginPixels();
     const Window::PixelMap pixels = window_.pixelMap();
     const TextStyle title = textStyle(active().language, TextRole::Title);
@@ -349,7 +359,6 @@ void App::drawFrame() {
     frame.numberLocked = replaying_;
     frame.difficulties = &data_.scenario.difficulties;
     frame.difficulty = difficulty_;
-    frame.grades = &data_.scenario.result;
     if (numberEntry_.active()) {
         frame.numberTyped = numberEntry_.digits();
     }
@@ -527,8 +536,9 @@ void App::restart() {
 #ifdef TQ_DEV_TOOLS
     recorded_.clear();
 #endif
-    const TextStyle title = textStyle(active().language, TextRole::Title);
-    mapView_.build(data_.scenario, active(), fontFor(active(), title.face), title.bold);
+    minimap_.reset();
+    fog_.reset();
+    mapView_.clearScars();
 }
 
 void App::handleInput() {
@@ -554,6 +564,13 @@ void App::handleInput() {
         }
         if (input.consumed) {
             continue;
+        }
+        if (!battleOverlay(*battle_, running_)) {
+            Zoom moved = camera_.zoom();
+            if (minimap_.handle(sample, moved, mapW, mapH)) {
+                camera_.setZoom(moved);
+                continue;
+            }
         }
         const CameraControl::Result view = camera_.handle(sample, mapW, mapH);
         if (view.startedPan) {
@@ -723,6 +740,9 @@ void App::run() {
         }
         const float fxDt = effectSeconds(frame, speed_, data_.config.timeScale, simHold || hitStop);
         animTime_ += fxDt;
+        if (battle_) {
+            fog_.update(*battle_, frame);
+        }
         effects_.update(fxDt, frame);
         combatFx_.update(fxDt);
         soundscape_.update(audio_, frame, simHold);

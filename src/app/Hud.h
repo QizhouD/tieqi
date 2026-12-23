@@ -87,8 +87,6 @@ struct HudFrame {
     // A replay locks the difficulty along with the number.
     const std::vector<DifficultyDef> *difficulties = nullptr;
     std::string_view difficulty;
-    // The grade thresholds, told on the intro card.
-    const ResultDef *grades = nullptr;
 };
 
 // The intro (before the battle starts) or the result overlay covers the battlefield.

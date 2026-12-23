@@ -1,5 +1,6 @@
 #include "app/Report.h"
 
+#include "app/Fog.h"
 #include "core/math/Geometry.h"
 #include "core/rules/Combat.h"
 #include "core/rules/Constants.h"
@@ -12,6 +13,11 @@
 
 namespace tq {
 namespace {
+
+// The breakout battle tells its own story: a key it has a version of is read from there.
+std::string storyKey(const Battle &battle, const std::string &key) {
+    return battle.scenario().breakout.enabled ? "breakout." + key : key;
+}
 
 std::string fill(std::string text, std::initializer_list<std::pair<std::string_view, std::string_view>> pairs) {
     for (const auto &[key, value] : pairs) {
@@ -278,7 +284,7 @@ std::string typeName(const StringTable &strings, const Battle &battle, const Uni
 
 const Unit *volleyThreat(const Battle &battle, const Unit &attacker, const Unit &target) {
     for (const Unit &other : battle.units()) {
-        if (other.side == attacker.side || !fightingState(other.state)) {
+        if (other.side == attacker.side || !shown(other) || !fightingState(other.state)) {
             continue;
         }
         const UnitType &type = battle.typeOf(other);
@@ -788,7 +794,7 @@ ArmyCard armyCard(const StringTable &strings, const Battle &battle) {
         if (unit.gone == GoneReason::Withdrawn) {
             withdrawn += 1;
         }
-        if (!aliveState(unit.state)) {
+        if (!aliveState(unit.state) || !shown(unit)) {
             continue;
         }
         if (unit.side == Side::Ming) {
@@ -816,6 +822,12 @@ ArmyCard armyCard(const StringTable &strings, const Battle &battle) {
         card.ming =
             fill(strings.text("ui.army.ming"), {{"men", mingCount}, {"max", mingTotal}, {"n", plain(fightingMing)}});
     }
+    if (battle.scenario().fog.sight > 0.f) {
+        // Nobody has counted them.
+        card.jp = fill(strings.text("ui.army.jp_fog"), {{"men", jpCount}, {"n", plain(battle.stats().brokenJp)}});
+        card.jpFraction = std::clamp(jpMen / mingMax, 0.f, 1.f);
+        return card;
+    }
     const char *jpKey = battle.phase() < 2 ? "ui.army.jp_waiting" : "ui.army.jp";
     card.jp = fill(strings.text(jpKey), {{"men", jpCount}, {"max", jpTotal}, {"n", plain(battle.stats().brokenJp)}});
     return card;
@@ -831,11 +843,20 @@ std::vector<std::string> withdrawalCompany(const Battle &battle, const StringTab
     return names;
 }
 
-std::string gradeHint(const StringTable &strings, const ResultDef &grades) {
+int lastPhase(const ScenarioDef &scenario) { return scenario.breakout.enabled ? 4 : 3; }
+
+std::string phaseName(const StringTable &strings, const ScenarioDef &scenario, int phase) {
+    const std::string key = "phase." + std::to_string(std::clamp(phase, 0, lastPhase(scenario)));
+    return strings.text(phase > 0 && scenario.breakout.enabled ? "breakout." + key : key);
+}
+
+std::string gradeHint(const StringTable &strings, const ScenarioDef &scenario) {
+    const ResultDef &grades = scenario.result;
     const auto percent = [](float rate) { return std::to_string(std::lround(rate * 100.f)); };
-    return fill(strings.text("ui.grade_hint"), {{"decisive", percent(grades.decisiveRate)},
-                                                {"broken", std::to_string(grades.decisiveEnemyBroken)},
-                                                {"minor", percent(grades.minorRate)}});
+    return fill(strings.text(scenario.breakout.enabled ? "breakout.ui.grade_hint" : "ui.grade_hint"),
+                {{"decisive", percent(grades.decisiveRate)},
+                 {"broken", std::to_string(grades.decisiveEnemyBroken)},
+                 {"minor", percent(grades.minorRate)}});
 }
 
 std::string difficultyNote(const StringTable &strings, const DifficultyDef &level) {
@@ -848,6 +869,13 @@ std::string difficultyNote(const StringTable &strings, const DifficultyDef &leve
     if (level.vanguardDelaySec != 0.f) {
         const char *key = level.vanguardDelaySec < 0.f ? "difficulty.vanguard_early" : "difficulty.vanguard_late";
         parts.push_back(fill(strings.text(key), {{"time", formatClock(std::fabs(level.vanguardDelaySec))}}));
+    }
+    if (level.attackers != 0) {
+        parts.push_back(strings.text(level.attackers < 0 ? "difficulty.attackers_fewer" : "difficulty.attackers_more"));
+    }
+    if (level.reliefDelaySec != 0.f) {
+        const char *key = level.reliefDelaySec < 0.f ? "difficulty.relief_early" : "difficulty.relief_late";
+        parts.push_back(fill(strings.text(key), {{"time", formatClock(std::fabs(level.reliefDelaySec))}}));
     }
     if (parts.empty()) {
         parts.push_back(strings.text("difficulty.as_written"));
@@ -862,8 +890,31 @@ WithdrawalCard withdrawalCard(const StringTable &strings, const Battle &battle) 
     card.kind = now.grade;
     card.grade = strings.text(gradeKey(now.grade));
     card.text = fill(
-        strings.text("ui.withdraw_now"),
+        strings.text(storyKey(battle, "ui.withdraw_now")),
         {{"rate", plain(std::lround(now.rate * 100.f))}, {"n", plain(now.following)}, {"total", plain(now.companies)}});
+    return card;
+}
+
+EndCard formatEnd(const StringTable &strings, const Battle &battle, const std::vector<std::string> &followers,
+                  const std::vector<LogEntry> &important) {
+    EndCard card = formatEnd(strings, battle.result(), battle.stats(), battle.enlisted(Side::Ming),
+                             battle.battleSeconds(), followers, important);
+    if (!battle.scenario().breakout.enabled) {
+        return card;
+    }
+    const BattleResult &result = battle.result();
+    const long rate = std::lround(result.rate * 100.f);
+    if (result.end == BattleEnd::Withdrawn) {
+        const char *key = !battle.lured() ? "breakout.end.withdraw_early" : "breakout.end.withdraw";
+        card.body = fill(strings.text(key), {{"rate", plain(rate)}});
+        const float relief = battle.reliefMen();
+        if (relief > 0.f) {
+            card.body += fill(strings.text("breakout.end.relief"),
+                              {{"rate", plain(std::lround(battle.stats().exitedRelief / relief * 100.f))}});
+        }
+    }
+    card.stats.front().value = groupNumber(std::lround(result.saved)) + " / " +
+                               groupNumber(std::lround(battle.enlisted(Side::Ming) - battle.reliefMen()));
     return card;
 }
 
@@ -909,6 +960,12 @@ void Journal::reset() {
     volleys_.clear();
     objective_ = "obj.briefing";
     banner_ = {};
+}
+
+void Journal::raise(const Battle &battle, const StringTable &strings, const std::string &key) {
+    banner_.serial += 1;
+    banner_.title = strings.text(storyKey(battle, key));
+    banner_.subtitle = strings.text(storyKey(battle, key + "_sub"));
 }
 
 void Journal::append(const Battle &battle, const StringTable &strings, std::span<const Event> events) {
@@ -1039,51 +1096,42 @@ void Journal::append(const Battle &battle, const StringTable &strings, std::span
             }
             break;
         case Event::Type::ScoutWarning:
-            line.text = strings.text("log.scout");
+            line.text = strings.text(storyKey(battle, "log.scout"));
             line.tone = LogTone::Ming;
             line.important = true;
             keep = true;
-            objective_ = "obj.warning";
-            banner_.serial += 1;
-            banner_.title = strings.text("banner.scout");
-            banner_.subtitle = strings.text("banner.scout_sub");
+            objective_ = storyKey(battle, "obj.warning");
+            raise(battle, strings, "banner.scout");
             break;
         case Event::Type::PhaseChanged: {
             const int phase = static_cast<int>(std::lround(event.value));
-            if (phase == 1) {
-                line.text = strings.text("log.phase1");
-                line.tone = LogTone::Ming;
+            if (phase < 1 || phase > lastPhase(battle.scenario())) {
+                break;
+            }
+            std::string name = "phase" + std::to_string(phase);
+            // An army that would not go down into the basin meets the main army head on.
+            if (phase == 2 && battle.scenario().breakout.enabled && !battle.lured()) {
+                name += "_early";
+            }
+            objective_ = storyKey(battle, "obj." + name);
+            raise(battle, strings, "banner." + name);
+            if (phase == 1 || phase == 2) {
+                line.text = strings.text(storyKey(battle, "log." + name));
+                line.tone = phase == 1 ? LogTone::Ming : LogTone::Jp;
                 line.important = true;
                 keep = true;
-                objective_ = "obj.phase1";
-                banner_.serial += 1;
-                banner_.title = strings.text("banner.phase1");
-                banner_.subtitle = strings.text("banner.phase1_sub");
-            } else if (phase == 2) {
-                line.text = strings.text("log.phase2");
-                line.tone = LogTone::Jp;
-                line.important = true;
-                keep = true;
-                objective_ = "obj.phase2";
-                banner_.serial += 1;
-                banner_.title = strings.text("banner.phase2");
-                banner_.subtitle = strings.text("banner.phase2_sub");
-            } else if (phase == 3) {
-                objective_ = "obj.phase3";
-                banner_.serial += 1;
-                banner_.title = strings.text("banner.phase3");
-                banner_.subtitle = strings.text("banner.phase3_sub");
             }
             break;
         }
         case Event::Type::Reinforcement:
-            line.text = strings.text("log.reinforcement");
+            line.text = strings.text(storyKey(battle, "log.reinforcement"));
             line.tone = LogTone::Ming;
             line.important = true;
             keep = true;
-            banner_.serial += 1;
-            banner_.title = strings.text("banner.reinforcement");
-            banner_.subtitle = strings.text("banner.reinforcement_sub");
+            // In the breakout battle the last act opens with the relief and its banner says so.
+            if (!battle.scenario().breakout.enabled) {
+                raise(battle, strings, "banner.reinforcement");
+            }
             break;
         case Event::Type::GrandAssault:
             if ((event.flags & kAssaultFailed) != 0) {

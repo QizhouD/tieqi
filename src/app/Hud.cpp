@@ -376,16 +376,15 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         pen.measure(*pen.body, strings.text("ui.subtitle"), fontPx(12.f, pen.scale), false) / pen.scale;
     const float phaseX = std::max(430.f, subtitleEnd + 20.f);
     float phaseW = pen.measure(*pen.body, strings.text("ui.phase"), fontPx(11.f, pen.scale), false) / pen.scale;
-    for (int index = 0; index <= 3; ++index) {
-        const std::string name = strings.text("phase." + std::to_string(index));
+    for (int index = 0; index <= lastPhase(battle.scenario()); ++index) {
+        const std::string name = phaseName(strings, battle.scenario(), index);
         phaseW = std::max(phaseW, pen.measure(titleFont, name, fontPx(20.f, pen.scale), titleBold) / pen.scale);
     }
     const float clockX = std::max(560.f, phaseX + phaseW + 24.f);
 
     pen.text(*pen.body, strings.text("ui.phase"), 11.f, phaseX, 8.f, kMuted, false);
     const int phase = battle.phase();
-    const std::string phaseKey = "phase." + std::to_string(std::clamp(phase, 0, 3));
-    pen.text(titleFont, strings.text(phaseKey), 20.f, phaseX, 24.f, kPaper, titleBold);
+    pen.text(titleFont, phaseName(strings, battle.scenario(), phase), 20.f, phaseX, 24.f, kPaper, titleBold);
 
     const float seconds = battle.isOver() ? battle.battleSeconds() : displaySeconds(battle.tick(), frame.alpha);
     const std::string shichen = formatShichen(strings, frame.startClock, seconds);
@@ -695,10 +694,15 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     const auto legend = [&](sf::Color swatch, const char *key) {
         return LegendRow{swatch, pen.wrap(*pen.body, strings.text(key), 12.f, innerW - 28.f, false)};
     };
-    const std::vector<LegendRow> legends = {
-        legend(rgb(0xb7bf98), "ui.legend.paddy"), legend(rgb(0x6f9a86), "ui.legend.hill"),
-        legend(rgb(0xcfb48a), "ui.legend.road"), legend(rgb(0xbdb09a), "ui.legend.rout"),
-        legend(kCinnabar, "ui.legend.frag")};
+    std::vector<LegendRow> legends = {legend(rgb(0xb7bf98), "ui.legend.paddy"), legend(rgb(0x6f9a86), "ui.legend.hill"),
+                                      legend(rgb(0xcfb48a), "ui.legend.road"), legend(rgb(0xbdb09a), "ui.legend.rout"),
+                                      legend(kCinnabar, "ui.legend.frag")};
+    if (battle.scenario().fog.sight > 0.f) {
+        legends.insert(legends.begin(), legend(rgb(0x8f8c80), "ui.legend.fog"));
+    }
+    if (!battle.scenario().map.ridges.empty()) {
+        legends.insert(legends.begin(), legend(rgb(0x3f5a4a), "ui.legend.ridge"));
+    }
     float terrainH = 12.f + 22.f + 10.f;
     for (const LegendRow &row : legends) {
         terrainH += 16.f * static_cast<float>(row.lines.size());
@@ -846,20 +850,25 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             }
             rowY += 10.f;
         };
+        const auto told = [&](const std::string &key) {
+            return battle.scenario().breakout.enabled ? "breakout." + key : key;
+        };
         const auto drawIntro = [&]() -> float {
             float textY = cardY + 18.f;
             pen.text(*pen.body, strings.text("ui.intro_eyebrow"), 12.f, textX, textY, rgb(0x7a6346), false);
             textY += 18.f;
-            pen.text(titleFont, strings.text("scn.byeokjegwan"), 40.f, textX, textY, kCinnabar, titleBold);
+            pen.text(titleFont, strings.text(battle.scenario().nameKey), 40.f, textX, textY, kCinnabar, titleBold);
             textY += 52.f;
-            for (const std::string &line : pen.wrap(*pen.body, strings.text("ui.intro_body"), 14.f, textW, false)) {
+            for (const std::string &line :
+                 pen.wrap(*pen.body, strings.text(told("ui.intro_body")), 14.f, textW, false)) {
                 pen.text(*pen.body, line, 14.f, textX, textY, kInk, false);
                 textY += 20.f;
             }
             pen.text(*pen.body, strings.text("ui.tips_title"), 12.f, textX, textY + 6.f, rgb(0x7a6346), false);
             textY += 26.f;
             for (int tip = 1; tip <= 7; ++tip) {
-                const std::string body = strings.text("ui.tip." + std::to_string(tip));
+                const std::string key = "ui.tip." + std::to_string(tip);
+                const std::string body = strings.text(tip == 7 ? told(key) : key);
                 const auto lines = pen.wrap(*pen.body, body, 13.f, textW - 16.f, false);
                 for (std::size_t index = 0; index < lines.size(); ++index) {
                     const std::string shown = index == 0 ? std::string("\u00b7 ") + lines[index] : lines[index];
@@ -885,8 +894,8 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
                 }
             }
             textY += 6.f;
-            if (frame.grades != nullptr) {
-                const std::string hint = gradeHint(strings, *frame.grades);
+            {
+                const std::string hint = gradeHint(strings, battle.scenario());
                 for (const std::string &line : pen.wrap(*pen.body, hint, 13.f, textW, false)) {
                     pen.text(*pen.body, line, 13.f, textX, textY, kCinnabar, false);
                     textY += 18.f;
@@ -918,8 +927,7 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
             const std::vector<std::string> followers = battle.result().end == BattleEnd::Withdrawn
                                                            ? withdrawalCompany(battle, strings)
                                                            : std::vector<std::string>{};
-            const EndCard card = formatEnd(strings, battle.result(), battle.stats(), battle.enlisted(Side::Ming),
-                                           battle.battleSeconds(), followers, journal_.important());
+            const EndCard card = formatEnd(strings, battle, followers, journal_.important());
             const auto bodyLines = pen.wrap(*pen.body, card.body, 15.f, textW, false);
             const auto historyLines = pen.wrap(*pen.body, strings.text("end.history"), 12.f, textW, false);
             const std::size_t eventLines = std::max<std::size_t>(card.events.size(), 1);
