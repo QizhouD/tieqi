@@ -41,7 +41,7 @@
           }
         },
         "hold_after_sec": { "type": "number" },
-        "attackers": { "type": "integer" },
+        "attackers": { "type": "integer", "minimum": 1 },
         "refill": {
           "type": "object",
           "additionalProperties": false,
@@ -98,7 +98,9 @@
           "id": { "type": "string" },
           "name_key": { "type": "string" },
           "enemy_morale": { "type": "number" },
-          "vanguard_delay_sec": { "type": "number" }
+          "vanguard_delay_sec": { "type": "number" },
+          "attackers": { "type": "integer" },
+          "relief_delay_sec": { "type": "number" }
         }
       }
     },

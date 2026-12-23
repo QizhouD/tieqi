@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -320,4 +322,51 @@ TEST_CASE("a difficulty changes only the Japanese morale and the vanguard's pati
         CHECK(defs.types[i].morale == (japanese ? std::min(100.f, before + 8.f) : before));
         CHECK(defs.types[i].men == data.defs.types[i].men);
     }
+}
+
+TEST_CASE("the breakout battle loads with its ridges, fog, and four acts") {
+    const GameData data = loadGameData(sourceRoot() / "data", "breakout.json");
+    const ScenarioDef &scenario = data.scenario;
+    CHECK(scenario.map.ridges.size() == 8);
+    CHECK(scenario.fog.sight > 0.f);
+    CHECK_FALSE(scenario.flow.enabled);
+    REQUIRE(scenario.breakout.enabled);
+    CHECK(scenario.breakout.ambush.front().duty == AiDuty::Block);
+    CHECK(scenario.breakout.refill.types.size() == 5);
+    CHECK(scenario.breakout.relief.spawnGroup == "ming_yang");
+}
+
+TEST_CASE("the breakout, fog, and ridges report their mistakes") {
+    std::ifstream file(sourceRoot() / "data/scenarios/breakout.json");
+    const std::string good{std::istreambuf_iterator<char>(file), {}};
+    const StringTable zh = loadStrings(sourceRoot() / "data/strings/zh-Hant.json");
+    const GameDefs defs = loadUnits(sourceRoot() / "data/units.json", &zh);
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "tieqi_breakout_test.json";
+    const auto error = [&](const std::string &from, const std::string &to) {
+        const std::size_t at = good.find(from);
+        REQUIRE(at != std::string::npos);
+        std::string bad = good;
+        bad.replace(at, from.size(), to);
+        std::ofstream(path) << bad;
+        std::string message;
+        try {
+            loadScenario(path, defs, zh);
+        } catch (const DataError &caught) {
+            message = caught.what();
+        }
+        std::filesystem::remove(path);
+        return message;
+    };
+    CHECK(error("\"id\": \"breakout\"", "\"id\": \"breakout\"").empty());
+    expect(error("\"sight\": 460", "\"sight\": 0"), "/fog/sight");
+    expect(error("\"half_width\": 62", "\"half_width\": 0"), "/map/ridges/0");
+    expect(error("\"duty\": \"block\"", "\"duty\": \"sleep\""), "/breakout/ambush/0/duty");
+    expect(error("\"spawn_group\": \"jp_left\"", "\"spawn_group\": \"nobody\""), "/breakout/ambush/1/spawn_group");
+    expect(error("\"spawn_group\": \"jp_left\"", "\"spawn_group\": \"ming_yang\""), "wrong side");
+    expect(error("\"every_sec\": 72", "\"every_sec\": 0"), "/breakout/refill/every_sec");
+    expect(error("[430,2140],", "[430,9140],"), "/breakout/refill/spots/0");
+    expect(error("\"samurai\", \"yari\", \"teppo\"]", "\"samurai\", \"yari\", \"liaodong\"]"),
+           "/breakout/refill/types/4");
+    expect(error("\"keep\": 0.5", "\"keep\": 1.5"), "/breakout/relief/keep");
+    expect(error("\"hold_after_sec\": 240", "\"hold_afer_sec\": 240"), "/breakout");
 }

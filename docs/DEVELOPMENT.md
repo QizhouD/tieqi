@@ -7,7 +7,7 @@
 The game is titled Afterglow: Imjin 1593 (Traditional Chinese 餘暉：壬辰 1593), codename Tieqi, and the demo scenario is the Battle of Byeokjegwan. This document breaks the Byeokjegwan demo into engineering tasks that can be started directly: any coding agent can take a task card, write code in the agreed directories, and prove it is right with the agreed tests.
 
 - **Readers**: the coding agents working on the project and the project author.
-- **Goal**: a PC version of the Byeokjegwan demo in C++20 and SFML 3, playing the same as the HTML prototype: pausable real time, counters, Ming Liaodong cavalry against the Japanese vanguard and main body.
+- **Goal**: a PC version of the Byeokjegwan demo in C++20 and SFML 3, growing out of the HTML prototype (which it no longer has to match since 2026-12-23): pausable real time, counters, Ming Liaodong cavalry against the Japanese vanguard and main body.
 - **Codename**: the English title is Afterglow: Imjin 1593, Traditional Chinese 餘暉：壬辰 1593. Code and repository keep the codename Tieqi, the C++ namespace is `tq`, and the executable is `tieqi`.
 - **Starting point**: copy the reusable infrastructure (main loop, build, CI, configuration loading, scripted replays) from [2D-action-game](https://github.com/QizhouD/2D-action-game); the gameplay layer is entirely rewritten.
 
@@ -524,6 +524,7 @@ This chapter is the authoritative description of the rules, organized in the ord
 
 ```text
 terrainAt(p)  checked in order, first match wins
+  0. distance to any segment of a ridge < its half width  -> Steep  (B2)
   1. inside any paddy rectangle (inclusive)          -> Paddy
   2. inside any hill ellipse: (dx/rx)^2 + (dy/ry)^2 < 1  -> Hill
   3. distance to any segment of the main road polyline < 14  -> Road
@@ -536,13 +537,15 @@ the half depth and half frontage:
 ```text
 ground(u)   paddy   share of the nine points in a paddy, 0 to 1
             hill    share on a hill and not in a paddy
+            steep   share on a ridge (B2); neither hill nor paddy
             height  mean heightAt of the nine points
             road    terrainAt(centre) == Road (a road is narrower than any front; companies string out along it)
 heightAt(p) highest over the hills that hold p: (1 - e) * min(rx, ry), e = sqrt((dx/rx)^2 + (dy/ry)^2); 0 on the plain.
-            A measure for the rules, not a survey
+            On a ridge at least halfWidth - distance to its line. A measure for the rules, not a survey
 slope       clamp((heightAt(pos + 12 * dir) - heightAt(pos)) / 12, -1, 1), dir = the facing: 1 climbs, -1 descends
 above(a, b) clamp((height a - height b) / 24, -1, 1)
-groundSpeed = paddy * Paddy + hill * (Hill + (1 - Hill) * max(0, -slope)) + (1 - paddy - hill) * (road ? Road : Open)
+groundSpeed = paddy * Paddy + hill * (Hill + (1 - Hill) * max(0, -slope)) + (1 - paddy - hill - steep) * (road ? Road : Open)
+              + steep * Steep
 ```
 
 So half a company in the mud is slowed half as much, and straight down a hill nothing is lost. The factors per class:
@@ -551,6 +554,7 @@ So half a company in the mud is slowed half as much, and straight down a hill no
 | --- | --- | --- |
 | Paddy | 0.6 | 0.7 |
 | Hill | 0.8 | 0.85 |
+| Steep | 0.3 | 0.45 |
 | Road | 1.1 | 1.1 |
 | Open | 1 | 1 |
 
@@ -671,6 +675,9 @@ routMove(u)
 ```
 
 At the end of contact detection, `clampPos` is called on every living unit, so a routing unit's y is also clamped back into \[10, H − 10\]. The `fled` check above is therefore currently unreachable: routing units stop at the map edge and may rally and then walk into the withdrawal exit. This matches the prototype's `contactsStep` and is kept as is for now.
+
+In the breakout battle routing Japanese run for the nearest place fresh companies come from (`refill.spots`) instead, and are
+off the field within 45 m of it, so that beaten companies do not pile up at the southern edge.
 
 ### Contact detection (every tick)
 
@@ -942,6 +949,30 @@ Spawn(unitType, point, face)  ignored if unitType does not exist; point is clamp
 Rout(units)                   calls breakUnit on each unit that exists and can fight (either side); ignores the rest
 ```
 
+**Ways round steep ground (B2).** A map with ridges has a `RouteMap` (`src/core/rules/Route.h`). When the straight way from a
+company to its goal touches a ridge, the company looks for a way round: A* over a 40 m grid, 36 m clear of the ridges, where
+steep cells cost nine times as much, then the corners that can be cut are cut. It heads for the next corner, takes the straight
+way as soon as that misses the ridges by 16 m, and looks again when the goal has moved more than 60 m. Horses do not charge
+while more than one corner is left. The way is part of the unit (`route`, `routeGoal`) and of the state hash. A map without
+ridges never looks for a way, so the old battlefield plays as before.
+
+### Fog of war (B3)
+
+Only a scenario with `fog` has it. At the end of every tick:
+
+```text
+inSight(p)   some living Ming company u with   distance < 160                                  (ridges or not)
+                                          or   distance < sight * (1 + 0.25 * min(1, height(u) / 24)) and no ridge between:
+                                               the line to p comes no nearer a ridge's crest than half its half width
+Japanese u   inSight(pos)   -> seen, seenSec = 8
+             otherwise      -> seenSec falls; at 0 no longer seen
+             seen           -> lastSeen = pos
+```
+
+- The player cannot order an attack on a company that is not seen. Riders whose target drops out of sight ride to `lastSeen`,
+  and hold when they get within 30 m of it.
+- The Japanese see everything. It keeps their AI as it is, and they had scouts on every height.
+
 A battle without dev commands is tick-for-tick identical to one from before dev commands existed.
 
 ### Scenario flow
@@ -971,6 +1002,49 @@ spawning a group  each unit is entering, appears at the spawn point, gets order 
 The phase 3 assault bonus runs after the "wings" group spawns, so the samurai on the wings get the bonus too.
 
 The implementation converts scenario seconds into ticks at load time (seconds ÷ 0.8, rounded), and flow checks always compare integer ticks rather than accumulating floating-point seconds. For example the warning comes at tick 1600 (or as early as tick 800), the main body arrives 200 ticks after the warning, and phase 3 starts 900 ticks after phase 2. The prototype accumulates time in floating point, so these events come 1 to 2 ticks later there; the comparison tests allow this difference.
+
+### The breakout battle (B4)
+
+A scenario has either `flow` or `breakout`. All numbers below that are not constants come from the scenario; those of
+`breakout.json` are given.
+
+```text
+Act 1, deep        the general enters the basin -> event ScoutWarning; the blockers appear behind the northern ridge and set out
+                   for the pass
+                   the trap springs when the general and half of the companies able to fight have been in the basin for 80 s,
+                   or 3 x 80 s after the warning whoever has come along                                         -> lured
+                   or at 2400 s if he never went in                                                             -> not lured
+Act 2, trapped     PhaseChanged(2); the exit opens; what is left of the vanguard joins the ring; the flanks and the main body
+                   come out at 0, 60, and 30 s. The battle's Rng decides once whether the flanks are mirrored
+Act 3, hold        240 s after the trap; PhaseChanged(3)
+relief             in act 3, 340 s after the trap, or from 240 s when the army is down to 60% or the general's company to 70%;
+                   not when the general has already left -> spawn Yang Yuan at the northern edge, event Reinforcement
+Act 4, break out   the relief is within 220 of a blocker able to fight, or 280 s after it came -> PhaseChanged(4);
+                   every Ming company able to fight: morale +25 up to its cap; every blocker able to fight: morale -40, never
+                   below the breaking line, and it leaves the pass to attack
+
+fresh companies    from the trap on, every 72 s, each 4 s sooner than the last, never faster than 40 s, as long as fewer than 24
+                   whole companies able to fight are within 800 of the Ming (and fewer than 40 on the field): the next type of
+                   the list appears at one of the three spots nearest the Ming, chosen by the Rng, among those out of sight,
+                   340 from every Ming company, and 60 from every other. No such spot: nobody comes this time
+an ambush group    whose place is in sight comes from the nearest hidden spot instead
+```
+
+Nothing ever appears in sight of the player.
+
+Victory, checked at the end of every tick:
+
+```text
+commander killed, or fled                   -> defeat at once
+commander withdrawn                         -> the battle goes on for the rest of the army
+no Ming company left on the field           -> over; withdrawn if the general got out
+rate      men out by the exit / the army, the relief counted in neither
+decisive  rate >= 0.55 and at least half of the relief's men got out as well
+minor     rate >= 0.35
+pyrrhic   otherwise, and always when the army was not lured: the van never did what it was sent for
+```
+
+Japanese losses count for nothing, and leaving with the commander (`follow_radius`) is off: every company has to get out itself.
 
 ### Victory, defeat, and results
 
@@ -1009,6 +1083,14 @@ The rules, the dice, the Ming army, and the grade thresholds are the same on eve
 Morale is the lever because it is the one that works: 20% fewer or 15% more Japanese troops left the results as they
 were (losses and power are relative to a unit's size), and earlier or later wings and reinforcements mattered little to a
 player who leaves in time. A replay records its level; one without the field was fought on normal.
+
+The breakout battle has the same three levels with levers of its own, because there the enemy is unlimited:
+
+| Level | Japanese morale | Companies of the ring attacking at once | The relief |
+| --- | --- | --- | --- |
+| easy | -6 | 1 | as written |
+| normal | as written | 2 | as written |
+| hard | +4 | 3 | 60 s later |
 
 ### Odds preview
 
@@ -1196,7 +1278,14 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
 - `groups`: groups of units spawned as phases advance and when reinforcements arrive; units start at `spawn`, are entering, and march to `rally`.
 - `flow`, `ai`, `result`: scenario flow, the AI's scenario parameters, and grade thresholds; see "Rule spec" and "AI spec" for their meaning.
 - `difficulties` (optional, G3): the levels of difficulty, in the order shown. Each has an `id`, a `name_key`, and what it changes from the scenario as written: `enemy_morale` (added to the base morale of every Japanese unit type, kept between 1 and 100) and `vanguard_delay_sec` (added to `vanguard_hold_sec`, never below 0). A level with id `normal` is required and changes nothing. See "Difficulty" in the Rule spec.
-- `opening_view` (optional, V11): where the camera opens, `zoom` (1 to 4) and `focus` (a world point in metres inside the map, the centre of the battlefield view). Presentation only: it is loaded into `GameData`, not the core `ScenarioDef`. Without it the app fits the player's units; see "Window and layout".
+- `map.ridges` (optional, B2): steep heights, each a `half_width` and a line of `points`.
+- `fog` (optional, B3): `sight`, how far a company sees, in metres.
+- `breakout` (optional, B4; not together with `flow`): `basin` `[x, y, w, h]`, `share`, `linger_sec`, `latest_sec`, `bait_line`
+  (where the vanguard falls back to), `ambush` (groups with a `duty` of `block` or `press`, `after_sec`, and `mirror`),
+  `hold_after_sec`, `attackers`, `refill` (`every_sec`, `least_sec`, `cap`, `types`, `spots`, and `label_key`, to which the type's
+  id is added), and `relief` (`spawn_group`, `at_sec`, `earliest_sec`, `commander_men_below`, `army_men_below`, `keep`). See "The
+  breakout battle" in the Rule spec. Its difficulties may also carry `attackers` (added, never below 1) and `relief_delay_sec`.
+- `opening_view` (optional, V11): where the camera opens, `zoom` (1 to 12) and `focus` (a world point in metres inside the map, the centre of the battlefield view). Presentation only: it is loaded into `GameData`, not the core `ScenarioDef`. Without it the app fits the player's units; see "Window and layout".
 
 ```jsonc
 // data/scenarios/byeokjegwan.json
@@ -1272,6 +1361,10 @@ This is the full unit table of the demo, i.e. the prototype's starting values af
 }
 ```
 
+`scenarios/breakout.json` (B2 to B5) is the battlefield the game opens on since B4: 2400 x 3600 m, eight ridges, one gap to the
+north (Manggaek Pass), a basin in the middle, and eight Ming companies of 3500 men. `byeokjegwan.json` stays as the battlefield of
+the recorded baselines and plays with `--scenario byeokjegwan`.
+
 A unit's `facing_deg` inside a group can override the group's default. Unit ids in a scenario are unique across the whole file, and the rules core keeps a "scenario id → UnitId" map for references such as `commander` and `grand_assault.general`.
 
 ### strings/<language>.json
@@ -1343,7 +1436,10 @@ Other unit names (zh-Hant): 家丁左營, 家丁右營, 遼騎左營, 遼騎中�
 
 - Missing required fields, wrong types, and unknown fields are all errors (an unknown field is most likely a typo).
 - Value ranges: men > 0; walk > 0; run is 0 or at least walk; turn > 0; impact ≥ 0; melee, defense, armor > 0; 0 < morale ≤ 100; frontage, depth > 0; range and reload appear together and are both greater than 0; unit types with general must have aura > 0, and those without must not have aura.
-- Scenario: every referenced unit type exists; unit ids are unique across the file; `commander` points to a Ming general in deployment; `grand_assault.general` points to a unit in some group; every `spawn_group` exists; starting units are inside the map, and group spawn points may be up to 90 m outside it; `opening_view`, when present, has exactly `zoom` between 1 and 4 and a `focus` inside the map.
+- Scenario: every referenced unit type exists; unit ids are unique across the file; `commander` points to a Ming general in deployment; `grand_assault.general` points to a unit in some group; every `spawn_group` exists; starting units are inside the map, and group spawn points may be up to 90 m outside it; `opening_view`, when present, has exactly `zoom` between 1 and 12 and a `focus` inside the map.
+- Breakout: never beside `flow`; every ambush group is Japanese and the relief is Ming; the refill's types are Japanese; its spots
+  and the bait line lie inside the map; `every_sec`, `least_sec`, `fog.sight`, and a ridge's `half_width` are above 0;
+  `attackers` at least 1; `keep` from 0 to 1.
 - Strings: every key referenced in the data must exist in zh-Hant; missing keys in other languages only warn.
 - The loader has both positive and negative cases in `tests/data/`: the complete data passes, and each kind of error has a bad file with an assertion that the reported path is correct.
 
@@ -1456,6 +1552,32 @@ ground score at p   0.6 * front + 0.2 * left + 0.2 * right - 0.004 * metres walk
 
 The AI therefore uses the same terrain factors that the player's charges are resolved with; no combat rule changed for it. The enemy unit card shows the current action as a tag (`stance.*`). Since C9 the list is run by the behaviour trees above, and spears try the ring first.
 
+### The bait and the ring (B5)
+
+In the breakout battle every Japanese company has a `duty`, part of the state hash, that picks its tree (`src/core/ai/Siege.cpp`):
+
+```text
+bait            the vanguard until the trap springs. Holds under `terrain`, but gives ground: once 1 of its companies has broken
+                it falls back to the first point of bait_line, once 4 have to the last
+                spears   engaged | blind | entering | regroup | ring | brace | give ground | fall back | counter | hold post
+                general  engaged | blind | entering | regroup | brace | give ground | fall back | counter | lead
+block           the companies in the pass. The arm's usual tree, and they never advance: the pass is their post
+press           everyone else once the trap has sprung
+                foot     engaged | blind | entering | regroup | ring | brace | fall back | counter | press
+                gunners  engaged | blind | entering | regroup | brace | fall back | press
+```
+
+```text
+turns           at most `attackers` companies attack at once. The nearest rested, steady, free company of foot within 480 m of the
+                Ming gets the turn, keeps it for 96 s, and rests 96 s
+press           with the turn, or when no Ming company can fight: the pursue rules
+                without: stand round the nearest Ming company at a distance that shrinks over 480 s from 380 m to 180 m (gunners
+                150 m), pushed sideways by neighbours nearer than 110 m
+```
+
+So the ring tightens and never lets up, but a company that keeps its order and rotates has room to live. Kobayakawa keeps the
+tree of the main body commander.
+
 ### Global state
 
 `vanAggro` (whether the vanguard attacks): starts false. It becomes true once battlefield time passes `ai.vanguard_hold_sec` (360 seconds), or any Japanese vanguard unit able to fight comes within `ai.vanguard_trigger_dist` (200 m) of any living Ming unit, and never goes back.
@@ -1548,6 +1670,7 @@ approach(u, f, keep)
 | Formations: size, time to form, effect | see "Formations" | Constants.h, `kForm*`, `kWedge*`, `kColumn*`, `kRing*` |
 | Riding round, riders' plan | see "Riders' tactics" | Constants.h, `kCircle*`, `kSwing*`, `kRider*` |
 | Spears' ring | see "Spears' ring" | Constants.h, `kAiRing*` |
+| The bait and the ring | see "The bait and the ring" | Constants.h, `kBait*`, `kPress*`, `kTurn*`; `attackers` in the scenario |
 | Terrain doctrine: post, brace, leash, sally, fall back, bound | see "Doctrines" | Constants.h, `kAiPost*` to `kAiLeader*` |
 
 ### Debugging
@@ -1569,6 +1692,11 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 - Opening view (V11): the battle opens, and reopens after 重開 ("restart"), on a near view instead of 1×. A scenario's `opening_view` gives the zoom and focus; byeokjegwan uses 2.2× at (440, 475), which shows all six Ming units with their banners and the front ranks of the Japanese vanguard at the bottom edge. Without it, the view is the closest that holds every player unit's formation plus 30 m, never below 2.2× (`kNearFadeEnd`); when that does not fit, it is 2.2× centred on the player's units. Home still goes to the 1× overview. `--start-view overview|opening` (default opening) chooses the start; `tools/parity/shots.mjs` and any screenshot compared with the prototype pass `overview`, which is laid out exactly as before.
 - Unit positions and facings are drawn interpolated as `prev + (cur - prev) * alpha`, where alpha is the fraction of a tick left in the main loop accumulator. The brokenSec used for flipping is drawn as `brokenSec + kTickSeconds × (1 − alpha)`, one tick behind like the position, so the flip is continuous at 0.5× speed too.
 
+- Large maps (B1): zoom is a scale in pixels per metre, so the near view looks the same on every map: 1x is what fits the old
+  880 x 1100 field, a larger map goes further out to its own overview (Home), and `opening_view.zoom` means the same everywhere.
+  The base map is painted in tiles as they come into view (`MapTiles`). A map that does not fit the 1x view has a small map in the
+  lower left corner (`Minimap`): companies, the mist, the exit, and the frame of the view; a click or drag there moves the view.
+
 ### Time
 
 - Effect time `fxDt = wall-clock dt × player speed × time_scale / 8`, 0 while paused and during hit-stop. Effect durations below use this time and match the prototype when time\_scale is 8.
@@ -1585,6 +1713,9 @@ The presentation layer (`src/app/`) only reads `Battle` snapshots and events and
 6. Dust effects.
 7. Order indicators for selected units: a dashed line with a small circle at the end for moves, a vermilion arrow for attacks.
 8. Medallions (far view) and status strips (near view): Japanese first, then Ming; see below.
+   Between the ground and the medallions of a battle with fog lies the mist (B3, `FogView`): a grey veil over everything
+   the Ming cannot see, on a 25 m grid that clears in a third of a second and gathers in a bit more than one. It lies on the small
+   map as well.
 9. Airborne effects: smoke, debris, muzzle flashes, ripples, click markers, floating text.
 10. Odds preview: a dashed arrow from the selected unit to the target, coloured by verdict (favoured #4f8a4b, even #c9962f, unfavoured #b8402c), with a dark multiplier label "×2.7" beside the target. Where the way crosses a paddy it is drawn in mud brown with a dark edge, here and in the lines of orders under way (T4, `routeLegs`); beside the label stand the signs of the ground at both ends.
 11. Box selection rectangle (screen space).
@@ -1780,6 +1911,13 @@ Game text is quoted from the zh-Hant string table, with an English gloss.
 | OutOfShot | Floating text (own side) | None | Named in the log (T3) |
 | Blown | Floating text (own side) | None | Named in the log (T3) |
 | BattleEnded | Result overlay | None | None |
+
+Fog (B3): a company the Ming do not see is drawn nowhere, neither figures, banner, medallion, small map, nor status; its soldiers
+fade in and out. It cannot be picked, the army card counts only seen companies, and events in which every company taking part
+is unseen raise no effect, sound, or log line (`shownEvents`).
+
+The breakout battle (B4) has its own texts under `breakout.` for the phases, banners, orders, log, and result card (`storyKey`). An
+army that was not lured gets `phase2_early` instead of `phase2`.
 
 Effect parameters (in effect time): dust radius 4–10 m, growing 16–38 per second, life 0.9–1.5 s; smoke radius 2–6 m, drifting along the facing at 10–14 m/s, life 1.4–3 s; muzzle flash 0.12 s; debris 3–7 pixels, flying out at 60–170, life 0.8–1.3 s; rings growing from 20 to 170 m in radius, life 1.1 s; floating text life 1.5 s, starting at 1.35× scale, with an off-white outline, a fixed screen size (shrinking to 0.75 in the near view so it covers fewer soldiers) and a fixed screen rise of 15 logical pixels per second (the prototype's 18 m/s at 1×), rasterised at its on-screen size in window pixels and scaled into the world, so zooming in never magnifies small glyphs (V10); texts that would overlap are stacked upward in the order they appeared; particle velocity multiplied by 0.4 each second.
 
@@ -2018,12 +2156,22 @@ for wait; `skirmish` meets all four grades on normal; and both it and `scripted`
 ### tq\_headless
 
 ```text
-tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted
+tq_headless --scenario byeokjegwan|breakout --seed 1 --runs 30
+            --policy passive|scripted|raid|wait|skirmish|breakout|dash
             [--no-ai] [--doctrine pursue|terrain] [--difficulty easy|normal|hard] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]
             [--events-out trace.jsonl]
 ```
 
 One CSV row per battle: seed, policy, end\_tick, end\_kind, grade, saved\_rate, warn\_tick, phase2\_tick, phase3\_tick, reinforce\_tick, ming\_lost, jp\_lost, ming\_broken, jp\_broken, impacts, best\_impact, events, and from T3 ming\_impacts, volleys, out\_of\_shot, blown. At the end it prints the 5%, median, and 95% of each column and the outcome counts. A battle not finished after `--max-ticks` is recorded as timeout. The CI smoke test runs seeds 1, 2, and 3 with the scripted policy: no crash, no timeout, at least one Impact, every unit field always finite, each battle under 10 seconds.
+
+`breakout` and `dash` play the breakout battle: `breakout` goes deep, holds in the basin, and leaves with the relief; `dash` leaves the
+moment the trap springs. Forty seeds a cell (2026-12-23), decisive / minor / pyrrhic / defeat, and the median share brought out:
+
+| Policy | easy | normal | hard |
+| --- | --- | --- | --- |
+| breakout | 23 / 17 / 0 / 0, 0.56 | 20 / 17 / 3 / 0, 0.55 | 2 / 27 / 11 / 0, 0.44 |
+| dash | 5 / 25 / 10 / 0, 0.41 | 0 / 25 / 15 / 0, 0.38 | 0 / 27 / 13 / 0, 0.40 |
+| passive | 0 / 0 / 14 / 26, 0.19 | 0 / 0 / 15 / 25, 0.20 | 0 / 0 / 8 / 32, 0.18 |
 
 ### Generating new expectations from the prototype
 
@@ -2113,12 +2261,19 @@ Each card is one PR's worth of work. The author opens an issue per card on GitHu
 | T3 | Shot and stamina | T2 | M6 |
 | T4 | Hills and paddies: rules by degree, and their look | T2 | M6 |
 | T5 | Withdrawal readout, difficulty line, intro card | G3 | M6 |
+| B1 | Large maps: zoom in metres, tiled painting, small map | T5 | M7 |
+| B2 | Ridges, ways round them, the breakout battlefield | B1 | M7 |
+| B3 | Fog of war | B2 | M7 |
+| B4 | The breakout in four acts, its grades and texts | B3 | M7 |
+| B5 | The bait, the pass, and the ring | B4 | M7 |
+| B6 | Balance, tests, film | B5 | M7 |
 | G4 | Main menu and full settings | G1 | M6 |
 | G5 | Playable tutorial | G4 | M6 |
 | G6 | Music | G1 | M6 |
 | G7 | Replay after the battle | G4 | M6 |
 
-Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects; M6 the one battle as a complete game (order chosen by the author on 2026-12-22; G2 to G7 get their full card text when each is taken). M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
+Milestones: M1 the rules core is complete and passes parity; M2 a full battle can be played; M3 the demo package; M4 visual upgrade: each unit reads as a body of soldiers, and the body changes shape in battle; M5 art: finished soldier atlas, crests, near-view map and effects; M6 the one battle as a complete game (order chosen by the author on 2026-12-22; G2 to G7 get their full card text when each is taken); M7 the breakout on a large map (asked for by the author on 2026-12-23; G4
+and G5 come after it). M4 never touches the rules core (`src/core`): the 100-battle baseline and the tick-by-tick comparison must stay exactly as they are. After B0, C1, D1, and A0 can proceed in parallel; after C2 the rules track and the presentation track run in parallel.
 
 ### B0 Repository skeleton and CI
 
@@ -2527,6 +2682,25 @@ The author played ten battles of G3 and sent one brief; these cards are its part
 - Acceptance: the tests in `tests/core/riding.cpp`, the re-recorded baselines, and the author's play.
 - Rules: "Terrain", "Unit movement", "Shot and stamina", "Impact", "Combat resolution", and "Odds preview" in the Rule spec.
 
+### B1 to B6 The breakout on a large map
+
+The author's direction of 2026-12-23: stop holding to the prototype's design, without starting over. A much larger map; the Ming can
+fight their way deep into it; fog, so that the player finds himself surrounded in the middle of a melee; a relief after a while;
+then the goal is no longer to kill but to break out, which is closer to the sources; the ring may be unlimited. He chose the
+whole version over a rough one first. One pull request, one commit or more a card.
+
+- What stays: companies, charges, morale, terrain by degree, the behaviour trees, every soldier for himself. The old battlefield and
+  its baselines are untouched and guard the rules.
+- What changes: only men brought out count, the general's leaving does not end it, and the enemy never runs out.
+- Decided for the author, and easy to change: the relief does not count towards the share, but half of it has to get home for the best
+  grade; the enemy sees everything; an army that will not go deep is attacked after 40 minutes of battle time and can win only
+  dearly; the ring attacks in turns instead of all at once.
+- Tuned so that holding out for the relief pays: the pass is held by seven companies, and only the relief's blow makes them waver.
+  Leaving at once is still allowed and usually earns a minor or a pyrrhic victory. Whether a player finds it so needs play.
+- Acceptance: `tests/core/breakout.cpp`, `tests/core/route.cpp`, `tests/app/fog.cpp`, `tests/app/large_map.cpp`, the slow breakout
+  baseline, and the author's play.
+- Rules: "Terrain", "Fog of war", "The breakout battle", and "Difficulty" in the Rule spec; "The bait and the ring" in the AI spec.
+
 ## Glossary
 
 Code, docs, and PRs use the terms in this table.
@@ -2585,6 +2759,11 @@ Code, docs, and PRs use the terms in this table.
 | Hit-stop / screen shake | hitstop / shake | Presentation of an impact; never enters the core |
 | Replay | Replay | A seed plus the player command sequence |
 | Headless battle / policy | headless / policy | Running a whole battle without a window, with a policy standing in for the Ming player |
+| Basin | basin | The low ground in the south of the breakout map; the trap springs on an army in it |
+| Lured | lured | Whether the army had gone into the basin when the trap sprang |
+| Ring | AiDuty::Press | The Japanese companies closing in on the surrounded army |
+| Blockers | AiDuty::Block | The companies that hold Manggaek Pass |
+| Seen | seen | Whether the Ming see a Japanese company; the player is shown no other |
 
 ## Open questions and default decisions
 
@@ -2595,10 +2774,10 @@ When an agent runs into one of these questions it continues with the "default" a
 | Official title | Decided: Afterglow: Imjin 1593 (Traditional Chinese 餘暉：壬辰 1593); code keeps the codename Tieqi | Decided |
 | SFML version | Decided: SFML 3.1.0, recorded in an ADR by B0 | Decided |
 | Simplified or Traditional Chinese in the game | Decided: always Traditional (zh-Hant), with counter glyphs Traditional in all three languages; title fonts switched to LXGW WenKai TC, which covers Traditional characters | Decided |
-| Pace and map scale | Pace decided: time\_scale 4 (T1, 2026-12-23). A larger 2–3 km map stays open and needs retuning | Map: open |
+| Pace and map scale | Pace decided: time\_scale 4 (T1, 2026-12-23). Map decided: 2.4 x 3.6 km (B1 to B6) | Decided |
 | Balance | Prototype starting values. In the scripted baseline Li Rusong falls in half the battles, which may be too hard, but values do not change before P1 parity passes | After M2 playtesting |
 | Fatigue system | Decided: stamina for horse, with limited three-eyed shot (T3). Foot has none | Decided |
-| Fog of war | Not in the demo | After the demo |
+| Fog of war | Decided: in the breakout battle (B3); the Japanese see everything | Decided |
 | Camera zoom and pan | Decided: V1, wheel 1× to 4× (12× from V15), middle or right drag, Home resets; V11 adds W A S D and arrow keys, select-all moves to Ctrl+A, and the battle opens on a near view | Decided |
 | AI difficulty | Decided: three levels (G3) | Decided |
 | Historical check of troops and terrain | Values marked provisional; the intro overlay keeps the prototype's note | Before the demo package |
@@ -2607,7 +2786,7 @@ When an agent runs into one of these questions it continues with the "default" a
 | Interface seconds in battlefield or wall-clock seconds | Battlefield seconds, consistent with the battlefield clock | After M2 playtesting |
 | Whether routing troops can flee the map, and whether routing troops that rally inside the exit count as withdrawn | Keep the prototype: contact detection calls clampPos on every unit, so routing troops cannot leave the map and fled never fires for now | After M2 playtesting |
 | Art | Drawn in code; AI-generated assets replace it at the same sizes when they arrive, registered in AI\_ASSETS.md | Any time |
-| Saves and multiple scenarios | The demo has one scenario, no saves, only settings | After the demo |
+| Saves and multiple scenarios | The game opens on the breakout battle; the old battlefield is reached with `--scenario byeokjegwan` until the menu (G4) offers a choice. No saves, only settings | G4 |
 | macOS build | Not supported in the demo; CI only has Windows and Ubuntu | After the demo |
 | Repository language | Decided: the repository is English (code, docs, PR descriptions, commit messages); other languages only where listed in "Hard rules" | Decided |
 | M4 deviations | Decided (M4 acceptance, 2026-11-02): all accepted: right-drag pans only above 1× after 6 pixels; soldiers drawn larger than life; Japanese generals drawn mounted; clicking an enemy inspects it read-only; Korean descriptions kept as a draft | Decided |

@@ -665,6 +665,9 @@ BreakoutDef readBreakout(const Json &json, const std::string &pointer, const Gam
     breakout.baitLine = points(json, pointer, "bait_line");
     breakout.holdAfterSec = number(json, pointer, "hold_after_sec");
     breakout.attackers = fieldInt(json, pointer, "attackers", reader);
+    if (breakout.attackers < 1) {
+        reader.fail(child(pointer, "attackers"), "must be at least 1");
+    }
 
     const Json *ambush = findField(json, pointer, "ambush", true, reader);
     if (!ambush->is_array() || ambush->empty()) {
@@ -728,6 +731,9 @@ BreakoutDef readBreakout(const Json &json, const std::string &pointer, const Gam
     breakout.relief.commanderMenBelow = number(*relief, reliefAt, "commander_men_below");
     breakout.relief.armyMenBelow = number(*relief, reliefAt, "army_men_below");
     breakout.relief.keep = number(*relief, reliefAt, "keep");
+    if (!(breakout.relief.keep >= 0.f && breakout.relief.keep <= 1.f)) {
+        reader.fail(child(reliefAt, "keep"), "must be between 0 and 1 (got " + numText(breakout.relief.keep) + ")");
+    }
     return breakout;
 }
 

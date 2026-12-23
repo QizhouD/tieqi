@@ -227,3 +227,40 @@ TEST_CASE("slow difficulty baseline: every grade can be reached, and each level 
     CHECK(countWins(battles(PolicyKind::Scripted, "easy")) > countWins(battles(PolicyKind::Scripted, "normal")));
     CHECK(countWins(battles(PolicyKind::Scripted, "normal")) > countWins(battles(PolicyKind::Scripted, "hard")));
 }
+
+TEST_CASE("slow breakout baseline: the ring takes its toll, each level more of it") {
+    const GameData data = loadGameData(sourceRoot() / "data", "breakout.json");
+    const auto battles = [&](PolicyKind policy, const char *difficulty) {
+        std::vector<RunResult> results;
+        for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+            RunRequest request;
+            request.seed = seed;
+            request.policy = policy;
+            request.difficulty = difficulty;
+            results.push_back(runBattle(data, request));
+            CHECK_FALSE(results.back().timeout);
+            CHECK(results.back().finite);
+        }
+        return results;
+    };
+    const auto savedRate = [](const std::vector<RunResult> &results) {
+        return percentile(column(results, [](const RunResult &result) { return result.savedRate; }), 0.5);
+    };
+    const float easy = savedRate(battles(PolicyKind::Breakout, "easy"));
+    const float hard = savedRate(battles(PolicyKind::Breakout, "hard"));
+    const std::vector<RunResult> normal = battles(PolicyKind::Breakout, "normal");
+    CHECK(easy > savedRate(normal));
+    CHECK(savedRate(normal) > hard);
+    CHECK(hard > 0.05f);
+    // Recorded on 2026-12-23: 0.55 of the army comes home, in half the battles with the best grade.
+    CHECK(std::fabs(savedRate(normal) - 0.55f) < 0.12f);
+    CHECK(countWins(normal) >= 35);
+    // Holding out for the relief has to be worth it.
+    const std::vector<RunResult> dash = battles(PolicyKind::Dash, "normal");
+    CHECK(savedRate(normal) > savedRate(dash) + 0.05f);
+    const auto decisive = [](const std::vector<RunResult> &results) {
+        return std::count_if(results.begin(), results.end(),
+                             [](const RunResult &result) { return result.grade == "decisive"; });
+    };
+    CHECK(decisive(normal) > decisive(dash));
+}

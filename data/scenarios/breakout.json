@@ -55,7 +55,9 @@
       { "id": "hidekane_teppo",   "type": "teppo",   "spawn": [870,1085],  "rally": [1075,1250], "label_key": "unit.hidekane_teppo" },
       { "id": "motoyasu_yari",    "type": "yari",    "spawn": [1450,1110], "rally": [1245,1245], "label_key": "unit.motoyasu_yari" },
       { "id": "motoyasu_teppo",   "type": "teppo",   "spawn": [1530,1085], "rally": [1325,1250], "label_key": "unit.motoyasu_teppo" },
-      { "id": "tsukushi_samurai", "type": "samurai", "spawn": [790,1070],  "rally": [1200,1180], "label_key": "unit.tsukushi_samurai" }
+      { "id": "tsukushi_samurai", "type": "samurai", "spawn": [790,1070],  "rally": [1200,1180], "label_key": "unit.tsukushi_samurai" },
+      { "id": "kikkawa_yari",     "type": "yari",    "spawn": [1610,1070], "rally": [1200,1290], "label_key": "unit.kikkawa_yari" },
+      { "id": "kikkawa_teppo",    "type": "teppo",   "spawn": [710,1060],  "rally": [1200,1130], "label_key": "unit.kikkawa_teppo" }
     ]},
     "jp_left": { "facing_deg": 0, "rally_facing_deg": 0, "units": [
       { "id": "inoue_samurai", "type": "samurai", "spawn": [440,2140], "rally": [900,1950], "label_key": "unit.inoue_samurai" },
@@ -100,7 +102,7 @@
   },
   "fog": { "sight": 460 },
   "ai": { "doctrine": "terrain", "vanguard_hold_sec": 100000, "vanguard_trigger_dist": 200 },
-  "result": { "decisive_rate": 0.5, "decisive_enemy_broken": 0, "minor_rate": 0.3 },
+  "result": { "decisive_rate": 0.55, "decisive_enemy_broken": 0, "minor_rate": 0.35 },
   "difficulties": [
     { "id": "easy",   "name_key": "difficulty.easy",   "enemy_morale": -6, "attackers": -1 },
     { "id": "normal", "name_key": "difficulty.normal" },

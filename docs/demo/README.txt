@@ -8,7 +8,7 @@ English follows the Traditional Chinese text.
 ================================================================
 
 【這是什麼】
-以明軍遼東騎兵為主視角的壬辰戰爭戰術遊戲試玩版。場景是 1593 年的碧蹄館之戰：可暫停的即時制，衝鋒破陣、士氣崩潰、潰兵散開與收攏。
+以明軍遼東騎兵為主視角的壬辰戰爭戰術遊戲試玩版。場景是 1593 年的碧蹄館之戰：可暫停的即時制，衝鋒破陣、士氣崩潰、潰兵散開與收攏。明軍沿大路深入南邊窪地，陷入重圍，固守待援，再突圍北歸。
 
 【執行】
 1. 把壓縮檔整個解壓縮到任意資料夾（不要直接在壓縮檔裡執行）。
@@ -23,7 +23,9 @@ English follows the Traditional Chinese text.
 - 鏡頭：WASD 或方向鍵移動，Shift 加速，滾輪縮放，中鍵拖動，Home 看全圖。
 - 按住 Alt：近景時顯示所有部隊的狀態條（兵力、士氣）。
 - 局號：每次開新局都會換一個局號，戰況隨之不同。開局畫面可以換一局，或點號碼自行輸入；戰後可選「再戰」或「同局再戰」。
-- 難度：開局畫面可選簡單、普通、困難。難度改變日軍的士氣和先鋒出擊的時間，評級標準不變。
+- 霧與小地圖：看不見的敵軍不會顯示，山脊會擋住視線。左下角小地圖可以點選或拖動，移動鏡頭。
+- 目標：被圍之後敵軍源源不絕，殺敵不計分，只看從北口帶出多少人；李如松陣亡即敗。
+- 難度：開局畫面可選簡單、普通、困難。難度改變日軍的士氣、同時進攻的隊數和援軍到達的時間，評級標準不變。
 - 暫停時也可以下令。開局畫面有騎兵要訣，建議先讀完再開戰。
 
 【設定】
@@ -48,7 +50,7 @@ English
 ================================================================
 
 ABOUT
-A tactics demo set in the Imjin War, played mainly from the side of the Ming army's Liaodong cavalry. The scenario is the Battle of Byeokjegwan, 1593: pausable real time, cavalry charges that break formations, morale collapse, and routed units that scatter and regroup.
+A tactics demo set in the Imjin War, played mainly from the side of the Ming army's Liaodong cavalry. The scenario is the Battle of Byeokjegwan, 1593: pausable real time, cavalry charges that break formations, morale collapse, and routed units that scatter and regroup. The Ming ride deep into the basin to the south, are surrounded, hold out for relief, and break out to the north.
 
 RUNNING
 1. Extract the whole zip to any folder (do not run it from inside the zip).
@@ -63,7 +65,9 @@ CONTROLS
 - Camera: WASD or arrow keys to move, Shift for speed, wheel to zoom, middle-drag to pan, Home for the whole map.
 - Hold Alt: in the near view, show the status bars (men, morale) of every unit.
 - Battle number: every new battle gets its own number and plays out differently. On the opening screen you can draw another or click the number to type one; afterwards choose "Fight again" or "Same battle".
-- Difficulty: choose easy, normal, or hard on the opening screen. It changes the Japanese morale and how soon their vanguard attacks; the grades ask for the same.
+- Mist and small map: enemies you cannot see are not shown, and ridges block the view. Click or drag on the small map at the lower left to move the view.
+- Goal: once you are surrounded the enemy never runs out. Kills do not count, only the men you bring out by the north exit; if Li Rusong falls, you lose.
+- Difficulty: choose easy, normal, or hard on the opening screen. It changes the Japanese morale, how many of their companies attack at once, and when the relief comes; the grades ask for the same.
 - You can give orders while paused. The opening screen explains cavalry essentials; read it before you begin.
 
 SETTINGS

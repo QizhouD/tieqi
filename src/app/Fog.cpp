@@ -44,11 +44,7 @@ void FogView::setUp(const Battle &battle) {
     goal_.assign(count, 1.f);
     now_.assign(count, 1.f);
     pixels_.assign(count * 4, 0);
-    if (!texture_.resize({static_cast<unsigned>(cols_), static_cast<unsigned>(rows_)})) {
-        cols_ = 0;
-        return;
-    }
-    texture_.setSmooth(true);
+    texture_.reset();
 }
 
 void FogView::update(const Battle &battle, float dt) {
@@ -59,9 +55,6 @@ void FogView::update(const Battle &battle, float dt) {
     const bool fresh = cols_ == 0;
     if (fresh) {
         setUp(battle);
-        if (cols_ == 0) {
-            return;
-        }
     }
     for (int row = fresh ? 0 : slice_; row < rows_; row += fresh ? 1 : kSlices) {
         for (int col = 0; col < cols_; ++col) {
@@ -95,15 +88,27 @@ void FogView::update(const Battle &battle, float dt) {
             pixels_[at + 3] = static_cast<std::uint8_t>(std::lround(255.f * kThickest * sum / weight));
         }
     }
-    texture_.update(pixels_.data());
+    stale_ = true;
 }
 
-void FogView::draw(sf::RenderTarget &target, const sf::Transform &place) const {
+void FogView::draw(sf::RenderTarget &target, const sf::Transform &place) {
     if (cols_ == 0) {
         return;
     }
+    if (!texture_) {
+        texture_.emplace();
+        if (!texture_->resize({static_cast<unsigned>(cols_), static_cast<unsigned>(rows_)})) {
+            texture_.reset();
+            return;
+        }
+        texture_->setSmooth(true);
+    }
+    if (stale_) {
+        texture_->update(pixels_.data());
+        stale_ = false;
+    }
     sf::RectangleShape sheet({static_cast<float>(cols_) * kCell, static_cast<float>(rows_) * kCell});
-    sheet.setTexture(&texture_);
+    sheet.setTexture(&*texture_);
     sf::RenderStates states;
     states.transform = place;
     target.draw(sheet, states);

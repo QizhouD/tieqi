@@ -43,7 +43,7 @@ inline constexpr float kRefillFaster = 4.f;
 inline constexpr float kReliefStrikes = 220.f;
 inline constexpr float kReliefLongest = 280.f;
 inline constexpr float kReliefCheer = 25.f;
-inline constexpr float kReliefDismay = 30.f;
+inline constexpr float kReliefDismay = 40.f;
 inline constexpr float kHavenMeters = 45.f;
 // The bait gives ground after this many of its companies have broken, and again after the second number.
 inline constexpr int kBaitFirst = 1;

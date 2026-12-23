@@ -7,6 +7,8 @@
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/Transform.hpp>
 
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -26,7 +28,7 @@ class FogView {
     void reset();
     // Looks at a part of the field each frame. dt is seconds of real time.
     void update(const Battle &battle, float dt);
-    void draw(sf::RenderTarget &target, const sf::Transform &place) const;
+    void draw(sf::RenderTarget &target, const sf::Transform &place);
     // How thick the mist is at a point, 0 to 1. For tests.
     float at(Vec2 point) const;
 
@@ -41,7 +43,9 @@ class FogView {
     std::vector<float> goal_;
     std::vector<float> now_;
     std::vector<std::uint8_t> pixels_;
-    sf::Texture texture_;
+    // Made at the first drawing, so that the mist itself needs no window.
+    std::optional<sf::Texture> texture_;
+    bool stale_ = false;
 };
 
 } // namespace tq

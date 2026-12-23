@@ -142,6 +142,7 @@ if(TQ_BUILD_TESTS)
         tests/core/geometry.cpp
         tests/core/terrain.cpp
         tests/core/route.cpp
+        tests/core/breakout.cpp
         tests/data/load.cpp
         tests/core/sim.cpp
         tests/core/combat.cpp
@@ -168,6 +169,7 @@ if(TQ_BUILD_TESTS)
         tests/app/camera.cpp
         tests/app/map_detail.cpp
         tests/app/large_map.cpp
+        tests/app/fog.cpp
         tests/app/soldiers.cpp
         tests/app/unitcard.cpp
         tests/app/soldier_layer.cpp
