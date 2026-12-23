@@ -2338,8 +2338,8 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
   16.7 ms in both starting views (`tieqi --perf` and `tieqi --perf --start-view overview`).
 - Status: done. Measured by the author on an RTX 5070 Ti at 1600x1000, release, before #46 came in: p95 0.4 ms in both
   views. Three frames of each run were over 16.7 ms, the longest about 100 ms. The report did not place them then; in a
-  run on a software renderer the slowest frames are the first two (loading) and the last (the result card, whose large
-  characters are drawn for the first time), none of them in the fighting.
+  run on a software renderer the two slowest frames are the last (the result card) and the first (loading), which is the
+  likely explanation.
 
 ## Glossary
 
