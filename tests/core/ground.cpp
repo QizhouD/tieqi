@@ -165,28 +165,29 @@ TEST_CASE("the vanguard waits, then advances by bounds with guns and foot taking
     const GameData data = flatField();
     Battle battle(data.defs, data.scenario, 1);
     keep(battle, {"van_yari", "van_teppo_left", "liaodong_center"});
-    Unit &yari = named(battle, "van_yari");
-    Unit &guns = named(battle, "van_teppo_left");
-    yari.pos = {450.f, 600.f};
-    guns.pos = {350.f, 600.f};
+    // Looked up each time: units that arrive during the battle move the others in memory.
+    const auto yari = [&]() -> Unit & { return named(battle, "van_yari"); };
+    const auto guns = [&]() -> Unit & { return named(battle, "van_teppo_left"); };
+    yari().pos = {450.f, 600.f};
+    guns().pos = {350.f, 600.f};
     named(battle, "liaodong_center").pos = {400.f, 350.f};
     BattleAccess::think(battle);
-    CHECK(yari.order.type == Order::Type::Hold);
-    CHECK(guns.order.type == Order::Type::Hold);
+    CHECK(yari().order.type == Order::Type::Hold);
+    CHECK(guns().order.type == Order::Type::Hold);
 
     release(battle);
     bool moved = false;
     for (int i = 0; i < 600; ++i) {
         battle.step();
-        const bool yariMoves = yari.order.type == Order::Type::Move && yari.stance == AiStance::Bound;
-        const bool gunsMove = guns.order.type == Order::Type::Move && guns.stance == AiStance::Bound;
+        const bool yariMoves = yari().order.type == Order::Type::Move && yari().stance == AiStance::Bound;
+        const bool gunsMove = guns().order.type == Order::Type::Move && guns().stance == AiStance::Bound;
         CHECK_FALSE((yariMoves && gunsMove));
         moved = moved || yariMoves || gunsMove;
     }
     CHECK(moved);
     // The guns end in range of a standing target without closing to contact.
-    const float gap = gapOf(guns.pos, named(battle, "liaodong_center").pos);
-    CHECK(gap <= battle.typeOf(guns).range * kShotClose);
+    const float gap = gapOf(guns().pos, named(battle, "liaodong_center").pos);
+    CHECK(gap <= battle.typeOf(guns()).range * kShotClose);
     CHECK(gap > 60.f);
 }
 
