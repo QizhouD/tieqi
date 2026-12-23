@@ -62,9 +62,17 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
             seed = replay.seed;
         }
         ai = replay.ai;
+        replaying_ = true;
         replay_ = std::move(replay.commands);
         std::stable_sort(replay_.begin(), replay_.end(),
                          [](const ReplayCommand &left, const ReplayCommand &right) { return left.tick < right.tick; });
+    }
+
+    // Repeatable runs also draw the same numbers when a script starts another battle.
+    if (!opensOnGivenNumber(options)) {
+        std::random_device entropy;
+        numbers_.seed((static_cast<std::uint64_t>(entropy()) << 32) ^ entropy());
+        seed = drawBattleNumber(numbers_, std::nullopt);
     }
 
     data_ = loadGameData(root_ / "data", options.scenario + ".json");
@@ -318,6 +326,11 @@ void App::drawFrame() {
     frame.language = language_;
     frame.portraits = &portraits_;
     frame.soldierAtlas = &soldierAtlas_.texture();
+    frame.battleNumber = seed_;
+    frame.numberLocked = replaying_;
+    if (numberEntry_.active()) {
+        frame.numberTyped = numberEntry_.digits();
+    }
     hud_.draw(window_.target(), frame);
 }
 
@@ -346,6 +359,15 @@ void App::applyHud(HudAction action) {
         return;
     }
     const std::vector<float> &speeds = data_.config.playerSpeeds;
+    if (action == HudAction::EditNumber) {
+        numberEntry_.open();
+        return;
+    }
+    if (action == HudAction::NewBattle) {
+        playNumber(drawBattleNumber(numbers_, seed_));
+        return;
+    }
+    commitNumber();
     if (action == HudAction::ToggleRun) {
         toggleRunning(running_, *battle_);
         return;
@@ -406,11 +428,46 @@ void App::applyHud(HudAction action) {
     }
 }
 
+void App::playNumber(std::uint64_t number) {
+    seed_ = number;
+    restart();
+}
+
+// Takes the typed number, if any. Every way of leaving the entry except Esc and drawing a new number ends here.
+void App::commitNumber() {
+    if (!numberEntry_.active()) {
+        return;
+    }
+    numberEntry_.close();
+    const std::optional<std::uint64_t> typed = numberEntry_.value();
+    if (typed && *typed != seed_) {
+        playNumber(*typed);
+    }
+}
+
+// Returns true when the key belongs to the number being typed. Any key it does not know ends the typing and then does
+// what it always does, so Space begins the battle that was typed.
+bool App::typeNumber(const KeyPress &press) {
+    if (!numberEntry_.active()) {
+        return false;
+    }
+    if (numberEntry_.type(press.key)) {
+        return true;
+    }
+    if (press.key == sf::Keyboard::Key::Escape) {
+        numberEntry_.close();
+        return true;
+    }
+    commitNumber();
+    return press.key == sf::Keyboard::Key::Enter;
+}
+
 void App::restart() {
     BattleOptions options;
     options.aiEnabled = aiEnabled_;
     battle_.emplace(data_.defs, data_.scenario, seed_, options);
     orders_ = {};
+    numberEntry_.close();
     soldiers_.reset();
     combatFx_.clear();
     soundscape_.reset();
@@ -465,6 +522,9 @@ void App::handleInput() {
         }
     }
     for (const KeyPress &press : window_.pressedKeys()) {
+        if (typeNumber(press)) {
+            continue;
+        }
         if (press.key == sf::Keyboard::Key::Home) {
             camera_.reset();
             continue;
@@ -530,6 +590,7 @@ void App::applyDev(dev::DevRequests requests) {
             }
             seed_ = replay.seed;
             aiEnabled_ = replay.ai;
+            replaying_ = true;
             replay_ = std::move(replay.commands);
             std::stable_sort(replay_.begin(), replay_.end(), [](const ReplayCommand &left, const ReplayCommand &right) {
                 return left.tick < right.tick;
