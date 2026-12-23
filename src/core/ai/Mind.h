@@ -16,6 +16,7 @@ class Mind {
 
     // The Japanese side, and the Ming riders carrying out an attack order.
     void think();
+    void ride();
 
     // The leaf that settled the last walk, for the dev tools and tests.
     const char *settledBy() const { return settledBy_; }
@@ -28,6 +29,7 @@ class Mind {
     bool pursue();   // the prototype's AI (Ai.cpp)
 
     // ---- Ground.cpp: the terrain doctrine
+    bool ring();
     bool brace();
     bool assault();
     bool fallBack();
@@ -35,8 +37,26 @@ class Mind {
     bool lead();
     bool post();
 
+    // ---- Riders.cpp: how horse carries out an attack order
+    bool noTarget();
+    bool committed();
+    bool circling();
+    bool openingShown();
+    bool swingOut();
+    bool keepCircling();
+    bool swinging();
+    bool turnIn();
+    bool farOff();
+    bool wantsCircle();
+    bool circle();
+    bool wantsWedge();
+    bool wedge();
+    bool line();
+
   private:
     friend bool run(const Node &node, Mind &mind);
+
+    const Unit &target() const;
 
     Battle &battle_;
     Unit &unit_;

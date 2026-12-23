@@ -110,6 +110,8 @@ const char *stanceName(AiStance stance) {
         return "bound";
     case AiStance::FallBack:
         return "fall back";
+    case AiStance::Ring:
+        return "ring";
     case AiStance::Assault:
         return "assault";
     }

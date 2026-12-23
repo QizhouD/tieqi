@@ -373,3 +373,23 @@ TEST_CASE("confirm attack orders the pending target") {
     OrderState idle;
     CHECK(confirmPending(idle, battle).empty());
 }
+
+TEST_CASE("T goes through the riders' tactics, for horse only") {
+    const GameData data = loadByeok();
+    Battle battle = makeBattle(data);
+    battle.step(); // orders open with the first phase
+    OrderState state;
+    const UnitId horse = named(battle, "liaodong_center");
+    CHECK_FALSE(ridersTactic(state, battle).has_value());
+    CHECK(applyKey(state, battle, OrderKey::Tactic, {}).commands.empty());
+    state.selected = {horse};
+    for (Tactic next : {Tactic::Wedge, Tactic::Circle, Tactic::Line, Tactic::Auto}) {
+        OrderEffect effect = applyKey(state, battle, OrderKey::Tactic, {});
+        REQUIRE(effect.commands.size() == 1);
+        CHECK(effect.commands[0].type == Command::Type::Tactic);
+        CHECK(effect.commands[0].tactic == next);
+        battle.submit(effect.commands[0]);
+        battle.step();
+        CHECK(ridersTactic(state, battle) == next);
+    }
+}

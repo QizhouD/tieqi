@@ -22,6 +22,7 @@ enum class ModKind : std::uint8_t {
     Uphill,
     Pike,
     PikeWall,
+    Wedge,
     Momentum,
     OwnWavering,
     Strength,
@@ -29,9 +30,9 @@ enum class ModKind : std::uint8_t {
     Pursuit
 };
 
-enum class NoteKind : std::uint8_t { Recovering, TooClose, VolleyThreat, OwnWavering };
+enum class NoteKind : std::uint8_t { Recovering, TooClose, VolleyThreat, OwnWavering, Wedge, Circle };
 
-enum class Verdict : std::uint8_t { Breaks, Favored, Even, Unfavored, PikeWall, Pursuit };
+enum class Verdict : std::uint8_t { Breaks, Favored, Even, Unfavored, PikeWall, Pursuit, Circle };
 
 struct Modifier {
     ModKind kind = ModKind::Impact;

@@ -21,6 +21,8 @@ struct ReplayCommand {
     // Spawn only: the unit type id and the facing in radians.
     std::optional<std::string> unitType;
     std::optional<float> facing;
+    // Tactic only.
+    std::optional<Tactic> tactic;
 };
 
 // The game version from the top-level project(), for example "0.1.0".

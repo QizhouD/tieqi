@@ -18,10 +18,44 @@ float capOf(const Unit &unit, const UnitType &type) {
     return type.morale * (kCapFloor + kCapMen * std::min(1.f, unit.men / type.men));
 }
 
+ContactSide facedSide(const Unit &defender, Vec2 from) {
+    if (formed(defender, Formation::Ring) && fighting(defender)) {
+        return ContactSide::Front;
+    }
+    return sideOf(defender.pos, defender.facing, defender.depth, defender.frontage, from);
+}
+
+void takeFormation(Unit &unit, const UnitType &type, Formation formation) {
+    if (unit.formation == formation) {
+        return;
+    }
+    sizeFrag(unit, type);
+    unit.formation = formation;
+    switch (formation) {
+    case Formation::Line:
+        break;
+    case Formation::Wedge:
+        unit.frontage *= kWedgeFront;
+        unit.depth *= kWedgeDepth;
+        unit.formSec = kFormWedgeSec;
+        break;
+    case Formation::Column:
+        unit.frontage *= kColumnFront;
+        unit.depth *= kColumnDepth;
+        unit.formSec = kFormColumnSec;
+        break;
+    case Formation::Ring:
+        unit.frontage *= kRingFront;
+        unit.depth = unit.frontage;
+        unit.formSec = kFormRingSec;
+        break;
+    }
+}
+
 ChargeDetail chargeCalc(const Unit &attacker, const UnitType &attackerType, const Unit &target,
                         const UnitType &targetType, Terrain attackerTerrain, Terrain targetTerrain, bool predict) {
     ChargeDetail detail;
-    detail.side = sideOf(target.pos, target.facing, target.depth, target.frontage, attacker.pos);
+    detail.side = facedSide(target, attacker.pos);
     detail.base = attackerType.impact;
     if (predict || attackerType.run <= 0.f) {
         detail.speed = 1.f;
@@ -50,6 +84,9 @@ ChargeDetail chargeCalc(const Unit &attacker, const UnitType &attackerType, cons
     const float terrain = (detail.paddy ? kChargePaddy : 1.f) * (detail.uphill ? kChargeUphill : 1.f);
     detail.pikeFront = targetType.pike && detail.side == ContactSide::Front && fighting(target);
     detail.pikeMul = detail.pikeFront ? kChargePike : 1.f;
+    if (formed(attacker, Formation::Wedge) && detail.side == ContactSide::Front && !detail.pikeFront) {
+        detail.wedgeMul = kChargeWedge;
+    }
     detail.momentum = 1.f + kChargeMomentumStep * static_cast<float>(attacker.momentum);
     detail.ownWaver = attacker.state == UnitState::Wavering ? kChargeOwnWaver : 1.f;
     detail.strength = strengthOf(attacker, attackerType);
@@ -57,7 +94,7 @@ ChargeDetail chargeCalc(const Unit &attacker, const UnitType &attackerType, cons
     const float targetStrength = strengthOf(target, targetType);
     const float steady = target.state == UnitState::Steady ? 1.f : kChargeResistSteady;
     const float power = detail.base * detail.speed * detail.sideMul * detail.stateMul * detail.gunMul * terrain *
-                        detail.pikeMul * detail.momentum * detail.ownWaver * detail.strength;
+                        detail.pikeMul * detail.wedgeMul * detail.momentum * detail.ownWaver * detail.strength;
     const float resist = std::max(detail.defense * targetStrength * steady, kChargeResistFloor);
     detail.ratio = power / resist;
     return detail;
@@ -78,17 +115,19 @@ float meleePower(const Unit &unit, const UnitType &type, Terrain terrain) {
     if (type.cls == UnitClass::Cavalry && unit.engagedSec > kMeleeGrindSec) {
         power *= kMeleeGrind;
     }
+    if (unit.formation == Formation::Ring) {
+        power *= kRingMelee;
+    }
     return power;
 }
 
 float pairMul(const Unit &left, const UnitType &leftType, const Unit &right, const UnitType &rightType) {
     float factor = 1.f;
-    if (leftType.pike && rightType.cls == UnitClass::Cavalry &&
-        sideOf(left.pos, left.facing, left.depth, left.frontage, right.pos) == ContactSide::Front) {
+    if (leftType.pike && rightType.cls == UnitClass::Cavalry && facedSide(left, right.pos) == ContactSide::Front) {
         factor *= kPikeVsCavalry;
     }
     if (leftType.cls == UnitClass::Cavalry && rightType.pike && fighting(right) &&
-        sideOf(right.pos, right.facing, right.depth, right.frontage, left.pos) == ContactSide::Front) {
+        facedSide(right, left.pos) == ContactSide::Front) {
         factor *= kCavalryVsPike;
     }
     return factor;
@@ -97,7 +136,7 @@ float pairMul(const Unit &left, const UnitType &leftType, const Unit &right, con
 MeleeDetail meleeCalc(const Unit &attacker, const UnitType &attackerType, const Unit &target,
                       const UnitType &targetType, Terrain attackerTerrain, Terrain targetTerrain) {
     MeleeDetail detail;
-    detail.side = sideOf(target.pos, target.facing, target.depth, target.frontage, attacker.pos);
+    detail.side = facedSide(target, attacker.pos);
     detail.pursuit = !fighting(target);
     detail.power = meleePower(attacker, attackerType, attackerTerrain);
     detail.pair = pairMul(attacker, attackerType, target, targetType);
@@ -117,7 +156,10 @@ MeleeDetail meleeCalc(const Unit &attacker, const UnitType &attackerType, const 
     return detail;
 }
 
+// The size of the line for the men on the rolls. A company that is cut up or merged is back in line.
 void sizeFrag(Unit &unit, const UnitType &type) {
+    unit.formation = Formation::Line;
+    unit.formSec = 0.f;
     if (type.men <= 0.f) {
         return;
     }

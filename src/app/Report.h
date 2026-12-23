@@ -84,6 +84,8 @@ struct RosterCard {
     bool showOrders = false;
     bool canSplit = false;
     bool canJoin = false;
+    // The riders' attack choice, for the button that changes it; empty without horse.
+    std::string tactic;
 };
 
 struct ArmyCard {

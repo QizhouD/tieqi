@@ -195,6 +195,7 @@ class SoldierLayer {
         bool brace = false;
         bool takeAim = false;
         bool loading = false;
+        Formation formation = Formation::Line;
     };
     // Buckets of men by place, rebuilt every sub-step.
     class Neighbours {

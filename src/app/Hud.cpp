@@ -546,6 +546,9 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         y += 34.f;
         orderButton(innerX, strings.text("ui.join") + " G", HudAction::Join, roster.canJoin);
         orderButton(innerX + bw + 8.f, strings.text("ui.cancel") + " Esc", HudAction::Cancel, true);
+        if (!roster.tactic.empty()) {
+            orderButton(innerX + (bw + 8.f) * 2.f, roster.tactic + " T", HudAction::Tactic, true);
+        }
     }
     cardClose(rosterTop, rosterH);
 
@@ -852,8 +855,8 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
         rowY += 52.f;
         const float closeW = std::max(
             96.f, pen.measure(*pen.body, strings.text("ui.close"), fontPx(13.f, pen.scale), false) / pen.scale + 22.f);
-        button(cardX + (cardW - closeW) * 0.5f, rowY, closeW, 30.f, strings.text("ui.close"),
-               HudAction::ToggleSettings, true, false, true);
+        button(cardX + (cardW - closeW) * 0.5f, rowY, closeW, 30.f, strings.text("ui.close"), HudAction::ToggleSettings,
+               true, false, true);
     }
 }
 

@@ -134,8 +134,11 @@ void Battle::step() {
     tick_ = executing;
     advancePhase();
 
-    if (options_.aiEnabled && tick_ % 10 == 0) {
-        aiThink();
+    if (tick_ % 10 == 0) {
+        if (options_.aiEnabled) {
+            aiThink();
+        }
+        ridersThink();
     }
     for (Unit &unit : units_) {
         if (alive(unit)) {
@@ -241,6 +244,12 @@ std::uint64_t Battle::stateHash() const {
             mixPod(hash, *unit.post);
         }
         mixPod(hash, unit.stance);
+        mixPod(hash, unit.tactic);
+        mixPod(hash, unit.formation);
+        mixPod(hash, unit.formSec);
+        mixPod(hash, unit.act);
+        mixPod(hash, unit.turnWay);
+        mixPod(hash, unit.lap);
     }
     return hash;
 }
@@ -292,14 +301,26 @@ void Battle::apply(const Command &cmd) {
         }
         return;
     }
+    if (cmd.type == Command::Type::Tactic) {
+        for (Unit *unit : selected) {
+            unit->tactic = cmd.tactic;
+            unit->act = RiderAct::None;
+            riderThink(*unit);
+        }
+        return;
+    }
     if (cmd.type == Command::Type::Attack) {
         if (cmd.target >= units_.size() || !alive(units_[cmd.target]) || units_[cmd.target].side == Side::Ming) {
             return;
         }
         for (Unit *unit : selected) {
+            if (unit->order.type != Order::Type::Attack || unit->order.target != cmd.target) {
+                unit->act = RiderAct::None;
+            }
             unit->order = {};
             unit->order.type = Order::Type::Attack;
             unit->order.target = cmd.target;
+            riderThink(*unit); // before the horses are off at the charge
         }
         return;
     }
@@ -400,6 +421,7 @@ void Battle::moveUnit(Unit &unit) {
         }
         clampPos(unit);
     }
+    dressRanks(unit);
     if (unit.state == UnitState::Broken) {
         unit.brokenSec -= kTickSeconds;
         if (unit.brokenSec <= 0.f) {
@@ -448,6 +470,10 @@ void Battle::moveUnit(Unit &unit) {
         goal = units_[unit.order.target].pos;
         hasGoal = true;
         distance = length(goal - unit.pos);
+        if (unit.act == RiderAct::Circle || unit.act == RiderAct::Swing) {
+            rideRound(unit, units_[unit.order.target]);
+            return;
+        }
         const float reach = cavalry ? kCavalryChargeMeters : kInfantryChargeMeters;
         if (type.run > 0.f) {
             charge = unit.charging ? distance < reach * kChargeKeep
@@ -504,6 +530,94 @@ void Battle::moveUnit(Unit &unit) {
         }
     }
     clampPos(unit);
+}
+
+// A company out of contact falls back into line when it no longer needs its formation.
+void Battle::dressRanks(Unit &unit) {
+    unit.formSec = std::max(0.f, unit.formSec - kTickSeconds);
+    if (unit.act != RiderAct::None && unit.order.type != Order::Type::Attack) {
+        unit.act = RiderAct::None;
+    }
+    if (unit.formation == Formation::Line || !unit.contacts.empty()) {
+        return;
+    }
+    bool keep = fighting(unit);
+    switch (unit.formation) {
+    case Formation::Line:
+        break;
+    case Formation::Wedge:
+        keep = keep && unit.order.type == Order::Type::Attack && unit.recoverSec <= 0.f;
+        break;
+    case Formation::Column:
+        keep = keep && (unit.act == RiderAct::Circle || unit.act == RiderAct::Swing);
+        break;
+    case Formation::Ring:
+        keep = keep && unit.order.type == Order::Type::Hold;
+        break;
+    }
+    if (!keep) {
+        takeFormation(unit, typeOf(unit), Formation::Line);
+    }
+}
+
+// Round the target in column at an even distance, guns going off as they are loaded. Another company in the way, or
+// the edge of the map, turns the riders back the way they came; with no way open they halt.
+void Battle::rideRound(Unit &unit, Unit &target) {
+    const UnitType &type = typeOf(unit);
+    // The aim point lies ahead on the tangent, so that the ride settles on the circle and not inside it.
+    const float radius = (unit.act == RiderAct::Swing ? kSwingMeters : kCircleMeters) / std::cos(kCircleStep);
+    const Vec2 out = unit.pos - target.pos;
+    const float now = std::atan2(out.y, out.x);
+    const auto spot = [&](float way) {
+        const float angle = now + way * kCircleStep;
+        return target.pos + Vec2{std::cos(angle), std::sin(angle)} * radius;
+    };
+    const auto open = [&](Vec2 point) {
+        if (point.x < kOrderEdge || point.y < kOrderEdge || point.x > scenario_.map.width - kOrderEdge ||
+            point.y > scenario_.map.height - kOrderEdge) {
+            return false;
+        }
+        for (const Unit &other : units_) {
+            if (other.id != unit.id && other.id != target.id && fighting(other) && other.side != unit.side &&
+                length(other.pos - point) < kCircleClear) {
+                return false;
+            }
+        }
+        return true;
+    };
+    Vec2 goal = spot(unit.turnWay);
+    if (!open(goal)) {
+        unit.turnWay = -unit.turnWay;
+        goal = spot(unit.turnWay);
+        if (!open(goal)) {
+            goal = unit.pos;
+        }
+    }
+    unit.charging = false;
+    unit.runDist = 0.f;
+    if (goal.x != unit.pos.x || goal.y != unit.pos.y) {
+        unit.stillSec = 0.f;
+        const float want = directionOf(unit.pos, goal);
+        unit.facing = turnToward(unit.facing, want, type.turn * kTickSeconds);
+        const float fast = std::max(type.walk, type.run * kCircleSpeed);
+        unit.speed += std::clamp(fast - unit.speed, -kSpeedBrake * kTickSeconds, kCavalryAccel * kTickSeconds);
+        const float travel = unit.speed * alignOf(true, std::fabs(angDiff(want, unit.facing))) *
+                             terrainSpeed(type.cls, terrainAt(unit.pos));
+        unit.pos = unit.pos + Vec2{std::cos(unit.facing), std::sin(unit.facing)} * (travel * kTickSeconds);
+        clampPos(unit);
+    } else {
+        unit.speed = 0.f;
+        unit.stillSec += kTickSeconds;
+    }
+    const Vec2 after = unit.pos - target.pos;
+    const float gap = length(after);
+    if (gap < kCircleMeters * 1.5f) {
+        unit.lap += std::fabs(angDiff(std::atan2(after.y, after.x), now));
+    }
+    if (unit.act == RiderAct::Circle && type.threeEyedGun && unit.reloadSec <= 0.f && gap < kCircleShotMeters) {
+        unit.reloadSec = kCircleReloadSec;
+        mingVolley(unit, target);
+    }
 }
 
 void Battle::routMove(Unit &unit) {
@@ -647,6 +761,9 @@ void Battle::impact(Unit &attacker, Unit &target) {
     attacker.speed = 0.f;
     attacker.runDist = 0.f;
     attacker.recoverSec = attackerType.cls == UnitClass::Cavalry ? kRecoverCavalry : kRecoverInfantry;
+    if (attacker.formation == Formation::Wedge) {
+        attacker.recoverSec *= kWedgeRecover;
+    }
     if (wasFighting) {
         target.morale -= detail.pikeFront ? kImpactPikeMorale : kImpactMorale + kImpactMoraleScale * ratio;
     }
@@ -690,9 +807,12 @@ void Battle::mingVolley(Unit &attacker, Unit &target) {
     if (!alive(target)) {
         return;
     }
-    kill(target, kThreeEyedMen * typeOf(target).men);
+    const bool circling = attacker.act == RiderAct::Circle;
+    const float guns = attacker.formation == Formation::Wedge ? kWedgeGuns : 1.f;
+    const float mark = target.formation == Formation::Ring ? kRingShot : 1.f;
+    kill(target, (circling ? kCircleShotMen : kThreeEyedMen) * typeOf(target).men * guns * mark);
     if (fighting(target)) {
-        target.morale -= kThreeEyedMorale;
+        target.morale -= (circling ? kCircleShotMorale : kThreeEyedMorale) * guns * mark;
     }
     Event event;
     event.type = Event::Type::ThreeEyedVolley;
@@ -716,6 +836,8 @@ void Battle::breakUnit(Unit &unit, UnitId from) {
     unit.charging = false;
     unit.momentum = 0;
     unit.breaking = false;
+    unit.act = RiderAct::None;
+    takeFormation(unit, type, Formation::Line);
     if (!unit.everBroken) {
         if (unit.side == Side::Ming) {
             stats_.brokenMing += 1;
@@ -936,7 +1058,7 @@ void Battle::tryFire(Unit &shooter) {
     const bool charging = target.charging;
     const float strength =
         std::sqrt(shooter.men / shooterType.men) * (shooter.state == UnitState::Wavering ? kShotWaver : 1.f);
-    const float charge = charging ? kShotCharge : 1.f;
+    const float charge = (charging ? kShotCharge : 1.f) * (target.formation == Formation::Ring ? kRingShot : 1.f);
     kill(target, targetType.men * kShotMen * falloff * strength * targetType.armor * charge);
     if (fighting(target)) {
         const float cover = nearGeneral(target) ? kMeleeNearGeneral : 1.f;
@@ -998,7 +1120,7 @@ void Battle::combatTick() {
             const UnitType &targetType = typeOf(target);
             const bool routed = !fighting(target);
             const float attackPower = basePower * pairMul(attacker, attackerType, target, targetType);
-            const ContactSide side = sideOf(target.pos, target.facing, target.depth, target.frontage, attacker.pos);
+            const ContactSide side = facedSide(target, attacker.pos);
             float sideMul = 1.f;
             float moraleSide = 1.f;
             if (routed) {
@@ -1445,6 +1567,7 @@ void Battle::splitUnit(UnitId id) {
     created.momentum = units_[id].momentum;
     created.everBroken = units_[id].everBroken;
     created.vanguard = false;
+    created.tactic = units_[id].tactic;
     const UnitId other = created.id;
     units_.push_back(std::move(created));
 
@@ -1459,6 +1582,7 @@ void Battle::splitUnit(UnitId id) {
         unit.rejoin = false;
         sizeFrag(unit, typeOf(unit));
     }
+    units_[id].act = RiderAct::None;
     const Vec2 right{-std::sin(facing), std::cos(facing)};
     const float off = units_[id].frontage * 0.5f + kSplitGap;
     units_[id].pos = pos - right * off;

@@ -353,6 +353,52 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
     stand(unit, face);
 }
 
+// Spears with horse all round them, or coming at a side they cannot turn to in time, close up into a ring and stay in
+// it until the horse is gone.
+bool Mind::ring() {
+    if (unit_.men < kAiRingMen || unit_.state != UnitState::Steady) {
+        return false;
+    }
+    const bool standing = unit_.formation == Formation::Ring;
+    bool wanted = false;
+    int close = 0;
+    float first = 0.f;
+    for (UnitId id : ming_) {
+        const Unit &rider = battle_.units_[id];
+        if (!fighting(rider)) {
+            continue;
+        }
+        const float gap = distance(unit_.pos, rider.pos);
+        if (standing && gap < kAiRingKeep) {
+            wanted = true;
+            break;
+        }
+        if (gap > kAiRingMeters) {
+            // Far enough out there is still time to form before a flank charge arrives.
+            wanted = wanted || (chargesAt(rider, unit_) && gap / battle_.typeOf(rider).run > kFormRingSec &&
+                                facedSide(unit_, rider.pos) != ContactSide::Front);
+            continue;
+        }
+        const bool round =
+            (rider.act == RiderAct::Circle || rider.act == RiderAct::Swing) && rider.order.target == unit_.id;
+        const float side = angDiff(bearing(unit_.pos, rider.pos), unit_.facing);
+        wanted = wanted || (round && std::fabs(side) > kAiRingArc / 2.f) ||
+                 (close > 0 && std::fabs(angDiff(side, first)) > kAiRingArc);
+        first = close == 0 ? side : first;
+        close += 1;
+    }
+    if (!wanted) {
+        return false;
+    }
+    if (!standing) {
+        stand(unit_, unit_.facing);
+        takeFormation(unit_, battle_.typeOf(unit_), Formation::Ring);
+        unit_.post = unit_.pos;
+    }
+    unit_.stance = AiStance::Ring;
+    return true;
+}
+
 // Horse riding at this company: turn to it and stand. In the grand assault only the spears still do.
 bool Mind::brace() {
     const Unit *charger = nullptr;

@@ -81,6 +81,8 @@ inline std::optional<OrderKey> orderKeyFromKeyboard(const KeyPress &press) {
         return OrderKey::Split;
     case Key::G:
         return OrderKey::Join;
+    case Key::T:
+        return OrderKey::Tactic;
     case Key::A:
         return press.ctrl ? std::optional<OrderKey>(OrderKey::All) : std::nullopt;
     case Key::Escape:

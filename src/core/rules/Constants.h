@@ -250,6 +250,43 @@ inline constexpr float kAiPostGapDepth = 36.f;
 inline constexpr float kAiAnyReach = 1.0e6f;
 inline constexpr float kAiPathClear = 50.f;
 inline constexpr float kAiPostSlop = 12.f;
+// Formations (C9): the wedge breaks into a steady front harder but shoots less and takes longer to re-form; the ring
+// has no flank or rear but hits less hard and is an easy mark for guns. Sizes are factors of the line's frontage and
+// depth.
+inline constexpr float kFormWedgeSec = 12.f;
+inline constexpr float kFormColumnSec = 8.f;
+inline constexpr float kFormRingSec = 16.f;
+inline constexpr float kWedgeFront = 0.75f;
+inline constexpr float kWedgeDepth = 1.6f;
+inline constexpr float kColumnFront = 0.4f;
+inline constexpr float kColumnDepth = 2.2f;
+inline constexpr float kRingFront = 0.7f;
+inline constexpr float kChargeWedge = 1.1f;
+inline constexpr float kWedgeGuns = 0.5f;
+inline constexpr float kWedgeRecover = 1.25f;
+inline constexpr float kRingMelee = 0.8f;
+inline constexpr float kRingShot = 1.35f;
+// Riding round a target and shooting (C9).
+inline constexpr float kCircleMeters = 62.f;
+inline constexpr float kCircleStep = 0.5f;
+inline constexpr float kCircleSpeed = 0.7f;
+inline constexpr float kCircleShotMeters = 78.f;
+inline constexpr float kCircleReloadSec = 32.f;
+inline constexpr float kCircleShotMen = 0.012f;
+inline constexpr float kCircleShotMorale = 6.f;
+inline constexpr float kCircleClear = 52.f;
+inline constexpr float kSwingMeters = 115.f;
+inline constexpr float kSwingSlop = 12.f;
+// The riders' behaviour tree (C9).
+inline constexpr float kRiderPlanMeters = 260.f;
+inline constexpr float kRiderWedgeMeters = 110.f;
+inline constexpr float kRiderLapMin = 3.1416f;
+inline constexpr float kRiderGunMeters = 140.f;
+// The spears' ring (C9): threats this near, coming from this far apart or this far off the front.
+inline constexpr float kAiRingMeters = 150.f;
+inline constexpr float kAiRingArc = 1.2f;
+inline constexpr float kAiRingKeep = 190.f;
+inline constexpr float kAiRingMen = 250.f;
 // Terrain doctrine: receiving charges, limited counterattacks, falling back.
 inline constexpr float kAiBraceMeters = 300.f;
 inline constexpr float kAiBraceArc = 0.5f;

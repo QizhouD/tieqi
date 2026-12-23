@@ -179,6 +179,14 @@ TEST_CASE("looseness rises with disorder") {
 TEST_CASE("soldiers pick their own opponents, and few crowd on one enemy") {
     const GameData data = loadByeok();
     Battle battle = scriptedBattle(data);
+    // In line, so that one charge meets a company that stands and gets run over.
+    Command line;
+    line.type = Command::Type::Tactic;
+    line.tactic = Tactic::Line;
+    for (const char *name : {"liaodong_right", "jiading_left", "jiading_right"}) {
+        line.units.push_back(*battle.sceneUnit(name));
+    }
+    battle.submit(line);
     SoldierLayer layer;
     std::size_t most = 0;
     int cues[8] = {};

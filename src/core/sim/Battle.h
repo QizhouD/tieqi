@@ -74,6 +74,8 @@ class Battle {
     float enlisted(Side side) const;
     // Whether the Japanese vanguard has been released. Read-only, for the dev tools.
     bool vanguardAggressive() const { return vanAggro_; }
+    // How a company would attack a target from where it is, its standing order taken into account.
+    Tactic planAttack(UnitId attacker, UnitId target) const;
     std::uint64_t stateHash() const;
 
   private:
@@ -82,6 +84,10 @@ class Battle {
     void apply(const Command &cmd);
     void devSpawn(const Command &cmd);
     void aiThink();
+    void ridersThink();
+    void riderThink(Unit &unit);
+    void dressRanks(Unit &unit);
+    void rideRound(Unit &unit, Unit &target);
     void holdLeader(Unit &unit, std::span<const UnitId> japanese);
     void holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const UnitId> japanese);
     bool mayAdvance(const Unit &unit, float gap, std::span<const UnitId> japanese) const;

@@ -126,3 +126,27 @@ TEST_CASE("replays carry the game version and older ones still load") {
     CHECK_THROWS_AS(loadReplay(path), DataError);
     std::filesystem::remove(path);
 }
+
+TEST_CASE("the riders' tactic goes through a replay file") {
+    Replay replay;
+    replay.build = buildId();
+    replay.scenario = "byeokjegwan";
+    ReplayCommand command;
+    command.type = Command::Type::Tactic;
+    command.units = {"liaodong_center"};
+    command.tactic = Tactic::Circle;
+    replay.commands = {command};
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "tieqi-replay-tactic.json";
+    saveReplay(path, replay);
+    const Replay loaded = loadReplay(path);
+    REQUIRE(loaded.commands.size() == 1);
+    CHECK(loaded.commands[0].type == Command::Type::Tactic);
+    CHECK(loaded.commands[0].tactic == Tactic::Circle);
+    for (const char *tactic : {R"("tactic": "sideways")", R"("tactic": 2)", R"("tick": 1)"}) {
+        std::ofstream(path) << R"({"schema": 1, "build": "x", "scenario": "byeokjegwan", "seed": 1, "ai": true,
+            "commands": [{"tick": 0, "type": "tactic", "units": ["liaodong_center"], )"
+                            << tactic << "}]}";
+        CHECK_THROWS_AS(loadReplay(path), DataError);
+    }
+    std::filesystem::remove(path);
+}
