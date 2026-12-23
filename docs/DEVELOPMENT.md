@@ -246,9 +246,9 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 - The presets set `VSLANG=1033`, so MSVC prints its `/showIncludes` notes in English whatever the console code page;
   Ninja matches that prefix to track header dependencies. This needs the English language pack of the Visual Studio
   Build Tools; without it MSVC stays in the installed language and header changes may not trigger rebuilds.
-- Demo package (R1, Windows only): `cmake --preset release`, then `cmake --build --preset release --target package_demo`. The output is `build/release/dist/Afterglow-Imjin-1593-demo-<version>-win64.zip` and a folder of the same name; it stays local and is not published as a GitHub Release. The version is the VERSION of the top-level `project()` (currently 0.1.1) and is also written into replays. The packaging script `cmake/PackageDemo.cmake` first checks that the executable contains no ImGui and uses `dumpbin /dependents` to check that it depends only on system DLLs (it fails on MSVCP, VCRUNTIME, ucrtbase, or api-ms-win-crt), then adds `tieqi.exe`, `data/`, `assets/` (with the fonts and OFL licenses), `AI_ASSETS.md`, the Traditional Chinese and English `README.txt` (source `docs/demo/README.txt`, with `@VERSION@` replaced by the version and CRLF line endings), and `THIRD_PARTY_NOTICES.txt`. The third-party notices cover SFML, FreeType, HarfBuzz, SheenBidi, libogg, libvorbis, libFLAC, miniaudio, and nlohmann/json, with the full license texts and versions taken from the sources this build actually fetched.
+- Demo package (R1, Windows only): `cmake --preset release`, then `cmake --build --preset release --target package_demo`. The output is `build/release/dist/Afterglow-Imjin-1593-demo-<version>-win64.zip` and a folder of the same name; it stays local and is not published as a GitHub Release. The version is the VERSION of the top-level `project()` (currently 0.2.0) and is also written into replays. The packaging script `cmake/PackageDemo.cmake` first checks that the executable contains no ImGui and uses `dumpbin /dependents` to check that it depends only on system DLLs (it fails on MSVCP, VCRUNTIME, ucrtbase, or api-ms-win-crt), then adds `tieqi.exe`, `data/`, `assets/` (with the fonts and OFL licenses), `AI_ASSETS.md`, the Traditional Chinese and English `README.txt` (source `docs/demo/README.txt`, with `@VERSION@` replaced by the version and CRLF line endings), and `THIRD_PARTY_NOTICES.txt`. The third-party notices cover SFML, FreeType, HarfBuzz, SheenBidi, libogg, libvorbis, libFLAC, miniaudio, and nlohmann/json, with the full license texts and versions taken from the sources this build actually fetched.
 - After building, `data/` and `assets/` are copied next to the executable. The program looks for the resource root in this order: the `--data-root` command-line option, the current directory if it contains `data/`, and finally the executable's directory (following the framework's `chdirToAssets` idea).
-- `tieqi` command-line options: `--scenario <id>`, `--seed <n>`, `--time-scale <x>`, `--difficulty <id>`, `--replay <file>`, `--script <file>` (scripted input and screenshots, as in the framework), `--data-root <dir>`, `--perf`, `--freeze-at <tick>`, `--dump-atlas <file>` (writes the placeholder soldier atlas and exits). `--perf` removes the frame rate cap, starts the battle automatically at 2× speed, runs to the result, prints the mean, p95, and maximum frame time (milliseconds) to standard output, and exits. `--freeze-at` stops advancing the simulation once it reaches that tick while rendering continues, which makes scripted screenshots easy; when given together with `--perf`, the freeze is ignored. Script lines are `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`, and also `<seconds> resize <width> <height>`. An explicit `--scenario` or `--seed` overrides the field of the same name in a replay. Script timing starts at the first frame, not when the script is loaded.
+- `tieqi` command-line options: `--scenario <id>`, `--seed <n>`, `--time-scale <x>`, `--difficulty <id>`, `--replay <file>`, `--script <file>` (scripted input and screenshots, as in the framework), `--data-root <dir>`, `--perf`, `--freeze-at <tick>`, `--dump-atlas <file>` (writes the placeholder soldier atlas and exits). `--perf` removes the frame rate cap, starts the battle automatically at 2× speed, runs to the result, prints a report, and exits. The report gives the mean, p95, and maximum frame time (milliseconds), the number of frames over 16.7 ms and the five slowest of them with their place in the run, the graphics card and OpenGL version, the window size, the starting view, and the game version; it goes to standard output and to `perf.txt` beside the executable. A software renderer is marked as such, because its frame times say nothing about a graphics card. `--start-view overview` measures the whole map instead of the near opening view. `--freeze-at` stops advancing the simulation once it reaches that tick while rendering continues, which makes scripted screenshots easy; when given together with `--perf`, the freeze is ignored. Script lines are `<seconds> down|up|press <key>`, `<seconds> shot <file>`, `<seconds> quit`, and also `<seconds> resize <width> <height>`. An explicit `--scenario` or `--seed` overrides the field of the same name in a replay. Script timing starts at the first frame, not when the script is loaded.
 
 ### CI
 
@@ -1220,7 +1220,7 @@ Replays are written by `tq_data`, so the headless tool and tests can round-trip 
 ```json
 {
   "schema": 1,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "build": "0123456789ab",
   "scenario": "byeokjegwan",
   "seed": 1,
@@ -2361,6 +2361,19 @@ rally, the soldiers change shape the way troops on a real battlefield do. The ru
 - Acceptance: two starts in a row differ; the same number and the same orders give the same battle; scripts, films,
   `--perf`, `--freeze-at`, replays, and `--seed` still open on their given number.
 - Rules: see "Battle number" under "Interface".
+
+### G2 Version 0.2.0, compile database, frame rate on a real graphics card
+
+- Why: the soldiers of V15 were never measured on a real graphics card, a frame time did not say which card drew it,
+  the version was still that of the first demo, and editors had no compile database.
+- Do: version 0.2.0; every preset writes `compile_commands.json`, and `.clangd` points clangd at `build/dev`; the
+  `--perf` report names the graphics card, the window, and the view, and is saved to `perf.txt`. `src/core` untouched.
+- Acceptance: tests for the statistics and the report; a release build measured on the author's Windows PC with p95 ≤
+  16.7 ms in both starting views (`tieqi --perf` and `tieqi --perf --start-view overview`).
+- Status: done. Measured by the author on an RTX 5070 Ti at 1600x1000, release, before #46 came in: p95 0.4 ms in both
+  views. Three frames of each run were over 16.7 ms, the longest about 100 ms. The report did not place them then; in a
+  run on a software renderer the two slowest frames are the last (the result card) and the first (loading), which is the
+  likely explanation.
 
 ### G3 Difficulty and grades
 

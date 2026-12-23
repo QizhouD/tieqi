@@ -7,6 +7,7 @@
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/Texture.hpp>
 #include <SFML/Graphics/View.hpp>
+#include <SFML/Window/Context.hpp>
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <SFML/Window/VideoMode.hpp>
@@ -56,6 +57,15 @@ int pointerButton(sf::Mouse::Button button) {
     }
     return button == sf::Mouse::Button::Right ? kPointerRight : kPointerLeft;
 }
+
+// glGetString, fetched at run time so the game needs no OpenGL headers or library of its own.
+#ifdef _WIN32
+using GetString = const unsigned char *(__stdcall *)(unsigned);
+#else
+using GetString = const unsigned char *(*)(unsigned);
+#endif
+constexpr unsigned kGlRenderer = 0x1F01;
+constexpr unsigned kGlVersion = 0x1F02;
 
 bool trackedButton(sf::Mouse::Button button) {
     return button == sf::Mouse::Button::Left || button == sf::Mouse::Button::Right ||
@@ -452,6 +462,22 @@ void Window::close() { done_ = true; }
 void Window::unlimitedFrameRate() {
     window_.setFramerateLimit(0);
     window_.setVerticalSyncEnabled(false);
+}
+
+std::string Window::graphics() {
+    if (!window_.setActive(true)) {
+        return {};
+    }
+    const auto getString = reinterpret_cast<GetString>(sf::Context::getFunction("glGetString"));
+    if (getString == nullptr) {
+        return {};
+    }
+    const auto text = [&](unsigned name) {
+        const unsigned char *value = getString(name);
+        return value == nullptr ? std::string() : std::string(reinterpret_cast<const char *>(value));
+    };
+    const std::string renderer = text(kGlRenderer);
+    return renderer.empty() ? renderer : renderer + ", OpenGL " + text(kGlVersion);
 }
 
 } // namespace tq

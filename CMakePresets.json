@@ -12,6 +12,9 @@
             "generator": "Ninja",
             "environment": {
                 "VSLANG": "1033"
+            },
+            "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
             }
         },
         {
