@@ -33,12 +33,13 @@ struct WorldBox {
 
 inline Zoom zoomAt(float level, Vec2 focus, float mapW, float mapH) {
     Zoom zoom;
-    zoom.level = std::clamp(level, kMinZoom, kMaxZoom);
-    if (zoom.level <= kMinZoom) {
+    const float least = minZoom(mapW, mapH);
+    zoom.level = std::clamp(level, least, kMaxZoom);
+    if (zoom.level <= least) {
         return zoom;
     }
     const ScreenRect field = battlefieldRect();
-    const float scale = mapScale(field.w, field.h, mapW, mapH) * zoom.level;
+    const float scale = zoomScale(field, mapW, mapH) * zoom.level;
     zoom.focus = clampFocus(field, mapW, mapH, scale, focus);
     return zoom;
 }
@@ -50,10 +51,10 @@ inline Zoom fitOpening(const WorldBox &box, float mapW, float mapH) {
         return zoomAt(kOpeningMinZoom, {mapW * 0.5f, mapH * 0.5f}, mapW, mapH);
     }
     const ScreenRect field = battlefieldRect();
-    const float fit = mapScale(field.w, field.h, mapW, mapH);
+    const float unit = zoomScale(field, mapW, mapH);
     const float boxW = std::max(1.f, box.max.x - box.min.x);
     const float boxH = std::max(1.f, box.max.y - box.min.y);
-    const float level = std::min(field.w / (fit * boxW), field.h / (fit * boxH));
+    const float level = std::min(field.w / (unit * boxW), field.h / (unit * boxH));
     const Vec2 centre{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f};
     return zoomAt(std::clamp(level, kOpeningMinZoom, kMaxZoom), centre, mapW, mapH);
 }

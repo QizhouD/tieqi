@@ -1,5 +1,6 @@
 #include "app/MapView.h"
 
+#include "app/MapTiles.h"
 #include "app/TextCache.h"
 #include "app/Viewport.h"
 #include "core/rules/Terrain.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -200,11 +202,39 @@ void appendRelief(sf::RenderTarget &target, const Ellipse &hill) {
     target.draw(tris);
 }
 
+std::vector<MapTile> makeTiles(float width, float height, float pixelsPerMeter) {
+    std::vector<MapTile> tiles;
+    for (const Aabb &area : mapTiles(width, height, pixelsPerMeter)) {
+        MapTile tile;
+        tile.area = area;
+        tile.texture = std::make_unique<sf::RenderTexture>();
+        const sf::Vector2u size{static_cast<unsigned>(std::ceil(area.w * pixelsPerMeter)),
+                                static_cast<unsigned>(std::ceil(area.h * pixelsPerMeter))};
+        if (!tile.texture->resize(size)) {
+            throw std::runtime_error("could not create the map texture");
+        }
+        tile.texture->setSmooth(true);
+        tile.texture->setView(sf::View({area.x + area.w * 0.5f, area.y + area.h * 0.5f}, {area.w, area.h}));
+        tiles.push_back(std::move(tile));
+    }
+    return tiles;
+}
+
+void drawTiles(sf::RenderTarget &target, const std::vector<MapTile> &tiles, const sf::RenderStates &states) {
+    for (const MapTile &tile : tiles) {
+        sf::Sprite sprite(tile.texture->getTexture());
+        const sf::Vector2u size = tile.texture->getSize();
+        sprite.setPosition({tile.area.x, tile.area.y});
+        sprite.setScale({tile.area.w / static_cast<float>(size.x), tile.area.h / static_cast<float>(size.y)});
+        target.draw(sprite, states);
+    }
+}
+
 enum class Baseline { Alphabetic, Middle };
 
 void drawLabel(sf::RenderTarget &target, const sf::Font &font, std::string_view text, float size, Vec2 pos,
                sf::Color color, TextAlign align, Baseline baseline, bool bold) {
-    const long rounded = std::lround(size * kMapPixelsPerMeter);
+    const long rounded = std::lround(size * kLabelPixelsPerMeter);
     const unsigned pixels = rounded > 1 ? static_cast<unsigned>(rounded) : 1;
     const sf::FloatRect bounds = textBounds(font, pixels, bold, text);
     float originX = bounds.position.x;
@@ -216,7 +246,7 @@ void drawLabel(sf::RenderTarget &target, const sf::Font &font, std::string_view 
         originY = bounds.position.y + bounds.size.y * 0.5f;
     }
     drawText(target, font, pixels, bold, text, color, {pos.x, pos.y}, {originX, originY},
-             {1.f / kMapPixelsPerMeter, 1.f / kMapPixelsPerMeter});
+             {1.f / kLabelPixelsPerMeter, 1.f / kLabelPixelsPerMeter});
 }
 
 void drawDashedRect(sf::RenderTarget &target, const Aabb &box, float on, float off, float thickness, sf::Color color) {
@@ -236,23 +266,30 @@ void MapView::build(const ScenarioDef &scenario, const StringTable &strings, con
     titleFont_ = &titleFont;
     titleBold_ = titleBold;
     blob_ = makeBlob();
-    const auto size = sf::Vector2u{static_cast<unsigned>(std::ceil(map_.width * kMapPixelsPerMeter)),
-                                   static_cast<unsigned>(std::ceil(map_.height * kMapPixelsPerMeter))};
-    if (!base_.resize(size) || !scars_.resize(size)) {
-        throw std::runtime_error("could not create the map texture");
+    base_ = makeTiles(map_.width, map_.height, mapPixelsPerMeter(map_.width, map_.height));
+    scars_ = makeTiles(map_.width, map_.height, mapPixelsPerMeter(map_.width, map_.height));
+    // Every tile paints the whole map from the same seed and keeps its own part of it.
+    for (const MapTile &tile : base_) {
+        paintBase(*tile.texture, strings, titleFont, titleBold);
+        tile.texture->display();
+        if (!tile.texture->generateMipmap()) {
+            std::cerr << "map mipmap failed\n";
+        }
     }
-    base_.setSmooth(true);
-    scars_.setSmooth(true);
-    const sf::View world({map_.width * 0.5f, map_.height * 0.5f}, {map_.width, map_.height});
-    base_.setView(world);
-    scars_.setView(world);
-    scars_.clear(sf::Color::Transparent);
-    scars_.display();
-    paintBase(strings, titleFont, titleBold);
+    clearScars();
     detail_.build(map_, exit_, paddyDetails_);
 }
 
-void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, bool titleBold) {
+void MapView::clearScars() {
+    for (const MapTile &tile : scars_) {
+        tile.texture->clear(sf::Color::Transparent);
+        tile.texture->display();
+    }
+    scarRng_.seed(kScarSeed);
+}
+
+void MapView::paintBase(sf::RenderTarget &target, const StringTable &strings, const sf::Font &titleFont,
+                        bool titleBold) {
     const float w = map_.width;
     const float h = map_.height;
     MapRng rng(1593);
@@ -267,14 +304,15 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
     silk[3] = {{0.f, 0.f}, c0};
     silk[4] = {{w, h}, c1};
     silk[5] = {{0.f, h}, rgba(0xe4, 0xd6, 0xb6, 1.f)};
-    base_.clear(c0);
-    base_.draw(silk);
+    target.clear(c0);
+    target.draw(silk);
 
-    for (int i = 0; i < 16; ++i) {
+    const int stains = std::max(16, static_cast<int>(std::lround(16.f * w * h / (kZoomFieldW * kZoomFieldH))));
+    for (int i = 0; i < stains; ++i) {
         const float x = rng() * w;
         const float y = rng() * h;
         const float r = 60.f + rng() * 190.f;
-        drawBlob(base_, blob_, {x, y}, r, rgba(140, 105, 60, 0.07f));
+        drawBlob(target, blob_, {x, y}, r, rgba(140, 105, 60, 0.07f));
     }
 
     sf::VertexArray grain(sf::PrimitiveType::Lines);
@@ -286,7 +324,7 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
         const sf::Color color = rgba(255, 250, 235, 0.03f + rng() * 0.05f);
         appendLine(grain, {x, 0.f}, {x + rng() * 2.f, h}, color);
     }
-    base_.draw(grain);
+    target.draw(grain);
 
     for (const Aabb &paddy : map_.paddies) {
         const auto jitter = [&] { return (rng() - 0.5f) * 8.f; };
@@ -302,7 +340,7 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
         }
         quad.setFillColor(rgba(138, 158, 118, 0.36f));
         quad.setOutlineThickness(0.f);
-        base_.draw(quad);
+        target.draw(quad);
 
         sf::VertexArray bunds(sf::PrimitiveType::Lines);
         const sf::Color bund = rgba(78, 88, 54, 0.42f);
@@ -324,11 +362,11 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
             const float py = paddy.y + rng() * paddy.h;
             appendLine(bunds, {px, py}, {px + 4.f + rng() * 5.f, py}, glint);
         }
-        base_.draw(bunds);
+        target.draw(bunds);
         quad.setFillColor(sf::Color::Transparent);
         quad.setOutlineColor(rgba(60, 66, 44, 0.5f));
         quad.setOutlineThickness(1.f);
-        base_.draw(quad);
+        target.draw(quad);
     }
 
     for (const Ellipse &hill : map_.hills) {
@@ -343,14 +381,14 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
             sprite.setScale(
                 {(2.f * hill.rx) / static_cast<float>(size.x), (2.f * hill.rx) / static_cast<float>(size.y)});
             sprite.setColor(rgba(70, 120, 96, 0.44f));
-            base_.draw(sprite, states);
+            target.draw(sprite, states);
             sprite.setPosition({0.f, -hill.rx * 0.25f});
             sprite.setScale({(2.f * hill.rx * 0.55f) / static_cast<float>(size.x),
                              (2.f * hill.rx * 0.55f) / static_cast<float>(size.y)});
             sprite.setColor(rgba(50, 94, 126, 0.32f));
-            base_.draw(sprite, states);
+            target.draw(sprite, states);
         }
-        appendRelief(base_, hill);
+        appendRelief(target, hill);
         for (const float k : {0.96f, 0.74f, 0.52f, 0.3f}) {
             const sf::Color stroke = rgba(42, 34, 27, 0.34f + 0.2f * (1.f - k));
             sf::VertexArray contour(sf::PrimitiveType::Triangles);
@@ -372,7 +410,7 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
                 }
                 a += len + 0.12f + rng() * 0.3f;
             }
-            base_.draw(contour);
+            target.draw(contour);
         }
         sf::VertexArray ticks(sf::PrimitiveType::Lines);
         const int n = static_cast<int>(std::floor(hill.rx * hill.ry / 650.f));
@@ -384,15 +422,15 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
             const float y = hill.cy + std::sin(t) * hill.ry * rr;
             appendLine(ticks, {x, y}, {x - 4.f - rng() * 5.f, y + 3.f + rng() * 4.f}, tick);
         }
-        base_.draw(ticks);
+        target.draw(ticks);
     }
 
     const std::vector<Vec2> road = smoothRoad(map_.road.points);
     {
         sf::VertexArray band(sf::PrimitiveType::Triangles);
         appendStrip(band, road, 22.f, rgba(168, 126, 72, 0.34f));
-        base_.draw(band);
-        drawDashed(base_, road, 6.f, 7.f, 1.f, rgba(60, 45, 30, 0.38f));
+        target.draw(band);
+        drawDashed(target, road, 6.f, 7.f, 1.f, rgba(60, 45, 30, 0.38f));
     }
 
     {
@@ -402,7 +440,7 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
         shadow.setFillColor(rgba(42, 34, 27, 0.12f));
         shadow.setOutlineColor(rgba(42, 34, 27, 0.75f));
         shadow.setOutlineThickness(1.3f);
-        base_.draw(shadow);
+        target.draw(shadow);
         sf::VertexArray roof(sf::PrimitiveType::LineStrip);
         const sf::Color roofInk = rgba(42, 34, 27, 0.75f);
         const Vec2 left{-19.f, -1.f};
@@ -420,46 +458,48 @@ void MapView::paintBase(const StringTable &strings, const sf::Font &titleFont, b
             const Vec2 p = quadratic(ridgeR, rightCtrl, right, static_cast<float>(i) / 8.f);
             roof.append({{s.x + p.x, s.y + p.y}, roofInk});
         }
-        base_.draw(roof);
+        target.draw(roof);
         sf::RectangleShape door({6.f, 7.f});
         door.setPosition({s.x - 3.f, s.y + 3.f});
         door.setFillColor(rgba(42, 34, 27, 0.7f));
-        base_.draw(door);
+        target.draw(door);
     }
 
     const sf::Color ink = rgba(42, 34, 27, 0.82f);
     const sf::Color faint = rgba(42, 34, 27, 0.55f);
     for (const MapLabel &label : map_.labels) {
-        drawLabel(base_, titleFont, strings.text(label.key), label.size, label.pos, label.faint ? faint : ink,
+        drawLabel(target, titleFont, strings.text(label.key), label.size, label.pos, label.faint ? faint : ink,
                   label.align, Baseline::Alphabetic, titleBold);
     }
 
-    sf::RectangleShape seal({38.f, 38.f});
-    seal.setPosition({22.f, 22.f});
+    // The north seal and the scale keep their size on the whole-map view, however large the map is.
+    const float k = mapMarkScale(w, h);
+    sf::RectangleShape seal({38.f * k, 38.f * k});
+    seal.setPosition({22.f * k, 22.f * k});
     seal.setFillColor(sf::Color(0xa8, 0x38, 0x2a));
-    base_.draw(seal);
-    sf::RectangleShape ring({30.f, 30.f});
-    ring.setPosition({26.f, 26.f});
+    target.draw(seal);
+    sf::RectangleShape ring({30.f * k, 30.f * k});
+    ring.setPosition({26.f * k, 26.f * k});
     ring.setFillColor(sf::Color::Transparent);
     ring.setOutlineColor(rgba(236, 226, 200, 0.85f));
-    ring.setOutlineThickness(1.5f);
-    base_.draw(ring);
-    drawLabel(base_, titleFont, strings.text("ui.north"), 28.f, {41.f, 42.f}, sf::Color(0xef, 0xe5, 0xcb),
+    ring.setOutlineThickness(1.5f * k);
+    target.draw(ring);
+    drawLabel(target, titleFont, strings.text("ui.north"), 28.f * k, {41.f * k, 42.f * k}, sf::Color(0xef, 0xe5, 0xcb),
               TextAlign::Center, Baseline::Middle, titleBold);
 
-    sf::VertexArray scale(sf::PrimitiveType::Lines);
+    // The bar is 160 m long on every map; its label names that length.
+    sf::VertexArray scale(sf::PrimitiveType::Triangles);
     const sf::Color scaleInk = rgba(42, 34, 27, 0.8f);
-    appendLine(scale, {30.f, 1070.f}, {190.f, 1070.f}, scaleInk);
-    appendLine(scale, {30.f, 1064.f}, {30.f, 1076.f}, scaleInk);
-    appendLine(scale, {110.f, 1066.f}, {110.f, 1074.f}, scaleInk);
-    appendLine(scale, {190.f, 1064.f}, {190.f, 1076.f}, scaleInk);
-    base_.draw(scale);
-    drawLabel(base_, titleFont, strings.text("ui.scale"), 18.f, {198.f, 1076.f}, ink, TextAlign::Left,
-              Baseline::Alphabetic, titleBold);
-    base_.display();
-    if (!base_.generateMipmap()) {
-        std::cerr << "map mipmap failed\n";
-    }
+    const float base = h - 30.f * k;
+    const float left = 30.f * k;
+    const float thin = 0.35f * k;
+    appendStrip(scale, {{left, base}, {left + 160.f, base}}, thin, scaleInk);
+    appendStrip(scale, {{left, base - 6.f * k}, {left, base + 6.f * k}}, thin, scaleInk);
+    appendStrip(scale, {{left + 80.f, base - 4.f * k}, {left + 80.f, base + 4.f * k}}, thin, scaleInk);
+    appendStrip(scale, {{left + 160.f, base - 6.f * k}, {left + 160.f, base + 6.f * k}}, thin, scaleInk);
+    target.draw(scale);
+    drawLabel(target, titleFont, strings.text("ui.scale"), 18.f * k, {left + 160.f + 8.f * k, base + 6.f * k}, ink,
+              TextAlign::Left, Baseline::Alphabetic, titleBold);
 }
 
 void MapView::addScar(Vec2 pos, float ratio) {
@@ -470,9 +510,15 @@ void MapView::addScar(Vec2 pos, float ratio) {
         const float rr = 6.f + unit(scarRng_) * 8.f * std::min(2.f, ratio);
         // Churned paddy mud stays much darker than scuffed earth.
         const bool wet = terrainAt(map_, {px, py}) == Terrain::Paddy;
-        drawBlob(scars_, blob_, {px, py}, rr, wet ? rgba(52, 40, 24, 0.22f) : rgba(92, 62, 36, 0.08f));
+        for (const MapTile &tile : scars_) {
+            if (px + rr < tile.area.x || px - rr > tile.area.x + tile.area.w || py + rr < tile.area.y ||
+                py - rr > tile.area.y + tile.area.h) {
+                continue;
+            }
+            drawBlob(*tile.texture, blob_, {px, py}, rr, wet ? rgba(52, 40, 24, 0.22f) : rgba(92, 62, 36, 0.08f));
+            tile.texture->display();
+        }
     }
-    scars_.display();
 }
 
 void MapView::drawExit(Window &window, float timeSec) const {
@@ -482,7 +528,7 @@ void MapView::drawExit(Window &window, float timeSec) const {
     fill.setFillColor(rgba(207, 170, 92, 0.14f + 0.1f * a));
     window.draw(fill);
     const ScreenRect field = battlefieldRect();
-    const float sc = mapScale(field.w, field.h, map_.width, map_.height);
+    const float sc = zoomScale(field, map_.width, map_.height);
     Aabb inner{exit_.x + 1.f, exit_.y + 1.f, exit_.w - 2.f, exit_.h - 2.f};
     drawDashedRect(window.target(), inner, 8.f / sc, 5.f / sc, 1.6f / sc, rgba(156, 124, 63, 0.9f));
     if (titleFont_) {
@@ -490,6 +536,12 @@ void MapView::drawExit(Window &window, float timeSec) const {
                   {exit_.x + exit_.w * 0.5f, exit_.y + exit_.h * 0.5f + 2.f}, rgba(42, 34, 27, 0.85f),
                   TextAlign::Center, Baseline::Middle, titleBold_);
     }
+}
+
+void MapView::drawPlan(sf::RenderTarget &target, const sf::Transform &place) const {
+    sf::RenderStates states;
+    states.transform = place;
+    drawTiles(target, base_, states);
 }
 
 void MapView::draw(Window &window, float timeSec, bool exitOpen, float blend) const {
@@ -506,13 +558,9 @@ void MapView::draw(Window &window, float timeSec, bool exitOpen, float blend) co
     frame.setOutlineThickness(1.2f / sc);
     window.draw(frame);
 
-    sf::Sprite mapSprite(base_.getTexture());
-    mapSprite.setScale({1.f / kMapPixelsPerMeter, 1.f / kMapPixelsPerMeter});
-    window.draw(mapSprite);
+    drawTiles(window.target(), base_, {});
     detail_.drawGround(window.target(), blend);
-    sf::Sprite scarSprite(scars_.getTexture());
-    scarSprite.setScale({1.f / kMapPixelsPerMeter, 1.f / kMapPixelsPerMeter});
-    window.draw(scarSprite);
+    drawTiles(window.target(), scars_, {});
 
     detail_.drawTrees(window.target(), blend);
     if (exitOpen) {

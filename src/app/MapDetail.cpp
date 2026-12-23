@@ -1,4 +1,5 @@
 #include "app/MapDetail.h"
+#include "app/MapTiles.h"
 #include "app/Viewport.h"
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
@@ -121,7 +122,9 @@ bool treeAllowed(const MapDef &map, const MapTree &tree, Aabb exit) {
         return false;
     if (std::hypot(tree.pos.x - map.postStation.x, tree.pos.y - map.postStation.y) < 18.f + size)
         return false;
-    if (overlaps(box, exit) || overlaps(box, {20.f, 20.f, 42.f, 42.f}) || overlaps(box, {26.f, 1050.f, 350.f, 32.f}))
+    const float k = mapMarkScale(map.width, map.height);
+    if (overlaps(box, exit) || overlaps(box, {20.f * k, 20.f * k, 42.f * k, 42.f * k}) ||
+        overlaps(box, {26.f * k, map.height - 50.f * k, 350.f * k, 32.f * k}))
         return false;
     for (const auto &label : map.labels) {
         const float width = label.size * 8.f;
@@ -140,10 +143,14 @@ std::vector<MapTree> placeTrees(const MapDef &map, std::uint32_t seed, Aabb exit
     std::vector<Vec2> centers;
     for (const auto &hill : map.hills)
         centers.push_back({hill.cx, hill.cy});
-    for (int i = 0; i < 8; ++i)
-        centers.push_back({i % 2 == 0 ? 45.f : map.width - 45.f, (static_cast<float>(i) + 0.5f) * map.height / 8.f});
+    const float share = std::max(1.f, map.width * map.height / (kZoomFieldW * kZoomFieldH));
+    const int margins = 2 * static_cast<int>(std::lround(4.f * std::sqrt(share)));
+    const auto wanted = static_cast<std::size_t>(230.f * share);
+    for (int i = 0; i < margins; ++i)
+        centers.push_back({i % 2 == 0 ? 45.f : map.width - 45.f,
+                           (static_cast<float>(i) + 0.5f) * map.height / static_cast<float>(margins)});
     centers.push_back(map.postStation);
-    for (int attempt = 0; attempt < 20000 && result.size() < 230; ++attempt) {
+    for (int attempt = 0; attempt < static_cast<int>(20000.f * share) && result.size() < wanted; ++attempt) {
         Vec2 p{rng() * map.width, rng() * map.height};
         if (attempt % 10 < 8) {
             const auto index =

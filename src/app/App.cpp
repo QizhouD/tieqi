@@ -316,6 +316,12 @@ void App::drawFrame() {
     window_.beginMap();
     dev_.drawOverlay(window_.target(), *battle_, data_.defs, alpha);
 #endif
+    if (!battleOverlay(*battle_, running_)) {
+        window_.beginUi();
+        minimap_.draw(
+            window_.target(), *battle_, camera_.zoom(), alpha,
+            [this](sf::RenderTarget &target, const sf::Transform &place) { mapView_.drawPlan(target, place); });
+    }
     window_.beginPixels();
     const Window::PixelMap pixels = window_.pixelMap();
     const TextStyle title = textStyle(active().language, TextRole::Title);
@@ -527,8 +533,8 @@ void App::restart() {
 #ifdef TQ_DEV_TOOLS
     recorded_.clear();
 #endif
-    const TextStyle title = textStyle(active().language, TextRole::Title);
-    mapView_.build(data_.scenario, active(), fontFor(active(), title.face), title.bold);
+    minimap_.reset();
+    mapView_.clearScars();
 }
 
 void App::handleInput() {
@@ -554,6 +560,13 @@ void App::handleInput() {
         }
         if (input.consumed) {
             continue;
+        }
+        if (!battleOverlay(*battle_, running_)) {
+            Zoom moved = camera_.zoom();
+            if (minimap_.handle(sample, moved, mapW, mapH)) {
+                camera_.setZoom(moved);
+                continue;
+            }
         }
         const CameraControl::Result view = camera_.handle(sample, mapW, mapH);
         if (view.startedPan) {

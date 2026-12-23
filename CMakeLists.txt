@@ -61,6 +61,7 @@ add_executable(tieqi
     src/app/Synth.cpp
     src/app/MapDetail.cpp
     src/app/MapView.cpp
+    src/app/Minimap.cpp
     src/app/UnitView.cpp
     src/app/Orders.cpp
     src/app/Report.cpp
@@ -161,11 +162,13 @@ if(TQ_BUILD_TESTS)
         tests/app/l10n.cpp
         tests/app/camera.cpp
         tests/app/map_detail.cpp
+        tests/app/large_map.cpp
         tests/app/soldiers.cpp
         tests/app/unitcard.cpp
         tests/app/soldier_layer.cpp
         tests/app/figures.cpp
         src/app/MapDetail.cpp
+        src/app/Minimap.cpp
         src/app/TextCache.cpp
         src/app/dev/Intent.cpp
         src/app/Launch.cpp

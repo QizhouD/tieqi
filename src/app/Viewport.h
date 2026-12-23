@@ -21,7 +21,10 @@ inline constexpr float kBattlefieldW = 1216.f;
 inline constexpr float kBattlefieldH = 932.f;
 inline constexpr float kDesktopFit = 0.9f;
 inline constexpr float kMapMarginPx = 10.f;
-inline constexpr float kMapPixelsPerMeter = 3.f;
+// Pixels per metre at zoom 1 are those that show this field whole, so a zoom level means the same size of soldier on
+// every map. A larger map zooms out below 1 until it fits (B1).
+inline constexpr float kZoomFieldW = 880.f;
+inline constexpr float kZoomFieldH = 1100.f;
 
 // Normalized viewport. A window with a different aspect gets black bars, and the picture is not stretched.
 struct Viewport {
@@ -108,6 +111,7 @@ inline float mapScale(float pixelW, float pixelH, float mapW, float mapH, float 
     return std::min((pixelW - 2.f * margin) / mapW, (pixelH - 2.f * margin) / mapH);
 }
 
+// The level a map no larger than the zoom field is shown whole at. For a larger map see minZoom.
 inline constexpr float kMinZoom = 1.f;
 // Close enough to follow one man's sword (V15).
 inline constexpr float kMaxZoom = 12.f;
@@ -118,7 +122,8 @@ inline constexpr float kNearFadeStart = 1.8f;
 inline constexpr float kNearFadeEnd = 2.2f;
 inline constexpr float kNearChitScale = 0.55f;
 
-// Zoom 1 shows the whole map. focus is the world point at the centre of the battlefield; empty means the map centre.
+// The default shows the whole map, whatever its size. focus is the world point at the centre of the battlefield; empty
+// means the map centre.
 struct Zoom {
     float level = kMinZoom;
     std::optional<Vec2> focus;
@@ -143,6 +148,27 @@ inline Vec2 clampFocus(ScreenRect field, float mapW, float mapH, float scale, Ve
     return {axis(focus.x, mapW, field.w, scale), axis(focus.y, mapH, field.h, scale)};
 }
 
+// Logical pixels per metre at zoom 1.
+inline float zoomScale(ScreenRect field, float mapW, float mapH) {
+    return std::max(mapScale(field.w, field.h, mapW, mapH), mapScale(field.w, field.h, kZoomFieldW, kZoomFieldH));
+}
+
+// The level that shows the whole map: 1, or less on a map larger than the zoom field.
+inline float minZoom(float mapW, float mapH) {
+    const ScreenRect field = battlefieldRect();
+    return mapScale(field.w, field.h, mapW, mapH) / zoomScale(field, mapW, mapH);
+}
+
+inline bool wholeMap(const Zoom &zoom, float mapW, float mapH) {
+    return zoom.level <= minZoom(mapW, mapH) || (!zoom.focus && zoom.level <= kMinZoom);
+}
+
+// The level a zoom is really shown at, inside the map's range.
+inline float zoomLevel(const Zoom &zoom, float mapW, float mapH) {
+    const float least = minZoom(mapW, mapH);
+    return wholeMap(zoom, mapW, mapH) ? least : std::clamp(zoom.level, least, kMaxZoom);
+}
+
 inline bool nearView(const Zoom &zoom) { return zoom.level >= kNearZoom; }
 
 // 0 is the far view, 1 the near view, in between a cross-fade.
@@ -154,11 +180,10 @@ inline float chitScaleFor(const Zoom &zoom) { return 1.f + (kNearChitScale - 1.f
 
 inline MapCamera mapCamera(ScreenRect field, float mapW, float mapH, const Zoom &zoom = {}) {
     const float fit = mapScale(field.w, field.h, mapW, mapH);
-    const float level = std::clamp(zoom.level, kMinZoom, kMaxZoom);
-    if (level <= kMinZoom) {
+    if (wholeMap(zoom, mapW, mapH)) {
         return {fit, field.x + (field.w - mapW * fit) * 0.5f, field.y + (field.h - mapH * fit) * 0.5f};
     }
-    const float scale = fit * level;
+    const float scale = zoomScale(field, mapW, mapH) * zoomLevel(zoom, mapW, mapH);
     const Vec2 focus = clampFocus(field, mapW, mapH, scale, zoom.focus.value_or(Vec2{mapW * 0.5f, mapH * 0.5f}));
     return {scale, field.x + field.w * 0.5f - focus.x * scale, field.y + field.h * 0.5f - focus.y * scale};
 }
@@ -178,11 +203,12 @@ inline Zoom zoomAround(const Zoom &zoom, float factor, float x, float y, float m
     const ScreenRect field = battlefieldRect();
     const Vec2 anchor = worldFromLogical(x, y, mapW, mapH, zoom);
     Zoom next;
-    next.level = std::clamp(zoom.level * factor, kMinZoom, kMaxZoom);
-    if (next.level <= kMinZoom) {
+    const float least = minZoom(mapW, mapH);
+    next.level = std::clamp(zoomLevel(zoom, mapW, mapH) * factor, least, kMaxZoom);
+    if (next.level <= least) {
         return next;
     }
-    const float scale = mapScale(field.w, field.h, mapW, mapH) * next.level;
+    const float scale = zoomScale(field, mapW, mapH) * next.level;
     const Vec2 focus{anchor.x - (x - (field.x + field.w * 0.5f)) / scale,
                      anchor.y - (y - (field.y + field.h * 0.5f)) / scale};
     next.focus = clampFocus(field, mapW, mapH, scale, focus);
@@ -191,7 +217,7 @@ inline Zoom zoomAround(const Zoom &zoom, float factor, float x, float y, float m
 
 // Moves the view by a drag of (dx, dy) logical pixels; the map follows the pointer.
 inline Zoom panBy(const Zoom &zoom, float dx, float dy, float mapW, float mapH) {
-    if (zoom.level <= kMinZoom) {
+    if (wholeMap(zoom, mapW, mapH)) {
         return zoom;
     }
     const ScreenRect field = battlefieldRect();

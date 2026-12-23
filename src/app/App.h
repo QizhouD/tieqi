@@ -10,6 +10,7 @@
 #include "app/Languages.h"
 #include "app/Launch.h"
 #include "app/MapView.h"
+#include "app/Minimap.h"
 #include "app/MingFlags.h"
 #include "app/Orders.h"
 #include "app/ResourceManager.h"
@@ -89,6 +90,7 @@ class App {
     AudioManager audio_;
     Window window_;
     MapView mapView_;
+    Minimap minimap_;
     UnitView unitView_;
     SoldierAtlas soldierAtlas_;
     MingFlags mingFlags_;
