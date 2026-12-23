@@ -219,3 +219,35 @@ TEST_CASE("the far-view medallion is smaller than the old counter and still pick
         CHECK(pickUnit(battle, unit.pos.x, unit.pos.y - edge, scale, 0.f) == unit.id);
     }
 }
+
+TEST_CASE("a route is cut where it enters and leaves the paddies") {
+    MapDef map;
+    map.paddies = {{100.f, 0.f, 100.f, 100.f}};
+    const std::vector<RouteLeg> legs = routeLegs(map, {0.f, 50.f}, {300.f, 50.f});
+    REQUIRE(legs.size() == 3);
+    CHECK_FALSE(legs[0].wet);
+    CHECK(legs[1].wet);
+    CHECK_FALSE(legs[2].wet);
+    CHECK(legs[0].from.x == 0.f);
+    CHECK(std::abs(legs[1].from.x - 100.f) <= kRouteStep);
+    CHECK(std::abs(legs[1].to.x - 200.f) <= kRouteStep);
+    CHECK(legs[2].to.x == doctest::Approx(300.f));
+    const std::vector<RouteLeg> dry = routeLegs(map, {0.f, 200.f}, {300.f, 200.f});
+    REQUIRE(dry.size() == 1);
+    CHECK_FALSE(dry[0].wet);
+}
+
+TEST_CASE("ground signs follow the rules' ground") {
+    Ground ground;
+    CHECK(groundMarks(ground, 0.f, true) == GroundMarks{});
+    CHECK(groundMarks(ground, 0.5f, true).uphill);
+    CHECK(groundMarks(ground, -0.5f, true).downhill);
+    CHECK_FALSE(groundMarks(ground, 0.5f, false).uphill);
+    ground.road = true;
+    CHECK(groundMarks(ground, 0.f, true).road);
+    ground.paddy = 0.5f;
+    CHECK(groundMarks(ground, 0.f, true).mud);
+    CHECK_FALSE(groundMarks(ground, 0.f, true).road);
+    ground.height = kHeightFull;
+    CHECK(groundMarks(ground, 0.f, false).above);
+}

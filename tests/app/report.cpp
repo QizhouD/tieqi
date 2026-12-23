@@ -1,8 +1,12 @@
 #include "app/Report.h"
+#include "../BattleAccess.h"
+#include "core/rules/Constants.h"
 #include "data/Load.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -337,4 +341,79 @@ TEST_CASE("the grade hint tells the scenario's own thresholds") {
     grades.decisiveEnemyBroken = 6;
     grades.minorRate = 0.35f;
     CHECK(gradeHint(table, grades) == "60 6 35");
+}
+
+TEST_CASE("the roster tells a horse company's wind, its shot, and the ground under it") {
+    GameData data = loadByeok();
+    Battle battle = makeBattle(data);
+    const UnitId horse = named(battle, "jiading_left");
+    Unit &unit = testing::BattleAccess::unit(battle, horse);
+    unit.stamina = 30.f;
+    unit.ammo = 1;
+    const Aabb &paddy = data.scenario.map.paddies.front();
+    unit.pos = {paddy.x + paddy.w * 0.5f, paddy.y + paddy.h * 0.5f};
+    OrderState orders;
+    orders.selected = {horse};
+    const RosterCard card = rosterCard(data.zhHant, battle, orders);
+    CHECK(card.horse);
+    CHECK(card.wind == Wind::Tired);
+    CHECK(card.staminaFraction == doctest::Approx(0.3f));
+    CHECK(card.staminaText.find(data.zhHant.text("wind.tired")) != std::string::npos);
+    CHECK(card.ammo == 1);
+    CHECK(card.ammoMax == battle.typeOf(unit).ammo);
+    const auto tagged = [](const RosterCard &roster, const std::string &text) {
+        return std::any_of(roster.tags.begin(), roster.tags.end(), [&](const auto &tag) { return tag.text == text; });
+    };
+    CHECK(tagged(card, fill(data.zhHant.text("tag.paddy"), {{"n", "100"}})));
+
+    unit.ammo = 0;
+    unit.pos = {440.f, 500.f};
+    const RosterCard dry = rosterCard(data.zhHant, battle, orders);
+    CHECK(dry.ammo == 0);
+    CHECK(dry.ammoText != card.ammoText);
+    CHECK_FALSE(tagged(dry, fill(data.zhHant.text("tag.paddy"), {{"n", "100"}})));
+
+    orders.selected.clear();
+    orders.inspected = named(battle, "van_teppo_left");
+    CHECK_FALSE(rosterCard(data.zhHant, battle, orders).horse);
+}
+
+TEST_CASE("the level's line says what it changes, and that the grades stay") {
+    StringTable table;
+    table.entries = {{"difficulty.morale", "morale {n}"},         {"difficulty.vanguard_early", "early {time}"},
+                     {"difficulty.vanguard_late", "late {time}"}, {"difficulty.as_written", "as written"},
+                     {"difficulty.same_grades", "same grades"},   {"difficulty.sep", "; "}};
+    DifficultyDef level;
+    CHECK(difficultyNote(table, level) == "as written; same grades");
+    level.enemyMorale = 8.f;
+    level.vanguardDelaySec = -120.f;
+    CHECK(difficultyNote(table, level) == "morale +8; early " + formatClock(120.f) + "; same grades");
+    level.enemyMorale = -8.f;
+    level.vanguardDelaySec = 120.f;
+    CHECK(difficultyNote(table, level) == "morale \u22128; late " + formatClock(120.f) + "; same grades");
+}
+
+TEST_CASE("the withdrawal card counts who would follow, and shows only when it helps") {
+    const GameData data = loadByeok();
+    Battle battle = makeBattle(data);
+    OrderState orders;
+    orders.selected = {named(battle, "li_rusong")};
+    CHECK_FALSE(withdrawalShown(battle, orders));
+    testing::BattleAccess::setExitOpen(battle, true);
+    CHECK(withdrawalShown(battle, orders));
+    orders.selected.clear();
+    CHECK_FALSE(withdrawalShown(battle, orders));
+    orders.overExit = true;
+    CHECK(withdrawalShown(battle, orders));
+
+    StringTable table = data.zhHant;
+    table.entries["ui.withdraw_now"] = "{rate} {n} {total}";
+    const Withdrawal now = battle.withdrawalNow();
+    const WithdrawalCard card = withdrawalCard(table, battle);
+    CHECK(card.kind == now.grade);
+    CHECK(card.text == std::to_string(std::lround(now.rate * 100.f)) + " " + std::to_string(now.following) + " " +
+                           std::to_string(now.companies));
+
+    testing::BattleAccess::unit(battle, named(battle, "li_rusong")).state = UnitState::Gone;
+    CHECK_FALSE(withdrawalShown(battle, orders));
 }

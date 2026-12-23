@@ -263,6 +263,7 @@ std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const
 
     if (sample.type == PointerSample::Type::Move) {
         if (sample.device == PointerSample::Device::Mouse) {
+            state.overExit = inside && battle.exitOpen() && contains(battle.scenario().exit.rect, world);
             if (!inside) {
                 state.hover.reset();
             } else {
@@ -328,6 +329,15 @@ std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const
     }
     handleClick(state, battle, world, button, device, shift, scale, alpha, chitScale, issued);
     return issued;
+}
+
+bool withdrawalShown(const Battle &battle, const OrderState &state) {
+    const Unit *general = battle.commander();
+    if (!battle.exitOpen() || battle.isOver() || general == nullptr || !isFighting(general->state)) {
+        return false;
+    }
+    return state.overExit ||
+           std::find(state.selected.begin(), state.selected.end(), general->id) != state.selected.end();
 }
 
 OrderEffect applyKey(OrderState &state, const Battle &battle, OrderKey key, const std::vector<float> &speeds) {

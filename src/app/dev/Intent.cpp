@@ -173,7 +173,9 @@ std::vector<std::pair<std::string, std::string>> unitFields(const Battle &battle
     fields.emplace_back("speed", number(unit.speed));
     fields.emplace_back("runDist", number(unit.runDist));
     fields.emplace_back("charging", flag(unit.charging));
-    fields.emplace_back("volleyDone", flag(unit.volleyDone));
+    fields.emplace_back("ammo", std::to_string(unit.ammo));
+    fields.emplace_back("stamina", number(unit.stamina));
+    fields.emplace_back("blown", flag(unit.blown));
     fields.emplace_back("breaking", flag(unit.breaking));
     fields.emplace_back("momentum", std::to_string(unit.momentum) + " (" + number(unit.momentumSec) + " s)");
     fields.emplace_back("brokenSec", number(unit.brokenSec));

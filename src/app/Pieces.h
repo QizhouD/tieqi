@@ -2,12 +2,14 @@
 
 #include "core/math/Geometry.h"
 #include "core/rules/Constants.h"
+#include "core/rules/Terrain.h"
 #include "core/sim/Unit.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <vector>
 
 namespace tq {
 
@@ -164,6 +166,7 @@ inline Rgba moraleColor(UnitState state) {
 
 inline constexpr Rgba kMenBar{0xef, 0xe5, 0xcb};
 inline constexpr Rgba kRecoverArc{0xd9, 0xb4, 0x66};
+inline constexpr Rgba kMudInk{0xb3, 0x7a, 0x2a};
 inline constexpr Rgba kReloadArc{0xd8, 0xd0, 0xc0};
 
 inline float menFraction(float men, float maxMen) {
@@ -171,6 +174,73 @@ inline float menFraction(float men, float maxMen) {
         return 0.f;
     }
     return std::clamp(men / maxMen, 0.f, 1.f);
+}
+
+// The horses' wind: blue-grey while fresh, then ochre, then red once they cannot charge.
+inline Rgba windColor(Wind wind) {
+    switch (wind) {
+    case Wind::Fresh:
+        return {0x7f, 0xa3, 0xb5};
+    case Wind::Winded:
+        return {0xa9, 0xa8, 0x7c};
+    case Wind::Tired:
+        return {0xd8, 0x8f, 0x2f};
+    case Wind::Exhausted:
+        return {0xc4, 0x45, 0x2e};
+    }
+    return {0x7f, 0xa3, 0xb5};
+}
+
+// What the ground does to a company, told apart where it matters for a fight. Several can hold at once.
+struct GroundMarks {
+    bool mud = false;
+    bool road = false;
+    bool above = false;
+    bool uphill = false;
+    bool downhill = false;
+
+    bool operator==(const GroundMarks &) const = default;
+};
+
+inline constexpr float kMarkMud = 0.1f;
+inline constexpr float kMarkSlope = 0.1f;
+inline constexpr float kMarkHeight = 0.25f * kHeightFull;
+
+// slope is the climb in the direction of travel; a company standing still climbs nothing.
+inline GroundMarks groundMarks(const Ground &ground, float slope, bool moving) {
+    GroundMarks marks;
+    marks.mud = ground.paddy > kMarkMud;
+    marks.road = ground.road && !marks.mud;
+    marks.above = ground.height > kMarkHeight;
+    marks.uphill = moving && slope > kMarkSlope;
+    marks.downhill = moving && slope < -kMarkSlope;
+    return marks;
+}
+
+// A straight way cut where it enters and leaves the paddies, so the wet stretches can be drawn as a warning.
+struct RouteLeg {
+    Vec2 from{};
+    Vec2 to{};
+    bool wet = false;
+};
+
+inline constexpr float kRouteStep = 3.f;
+
+inline std::vector<RouteLeg> routeLegs(const MapDef &map, Vec2 from, Vec2 to) {
+    std::vector<RouteLeg> legs;
+    const Vec2 delta = to - from;
+    const int steps = std::max(1, static_cast<int>(std::ceil(std::hypot(delta.x, delta.y) / kRouteStep)));
+    for (int i = 0; i < steps; ++i) {
+        const Vec2 start = from + delta * (static_cast<float>(i) / static_cast<float>(steps));
+        const Vec2 end = from + delta * (static_cast<float>(i + 1) / static_cast<float>(steps));
+        const bool wet = terrainAt(map, (start + end) * 0.5f) == Terrain::Paddy;
+        if (legs.empty() || legs.back().wet != wet) {
+            legs.push_back({start, end, wet});
+        } else {
+            legs.back().to = end;
+        }
+    }
+    return legs;
 }
 
 inline float moraleFraction(float morale) { return std::clamp(morale / 100.f, 0.f, 1.f); }

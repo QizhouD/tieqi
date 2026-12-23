@@ -42,6 +42,8 @@ struct OrderState {
     std::vector<UnitId> selected;
     std::optional<UnitId> hover;
     std::optional<UnitId> pending;
+    // The pointer rests on the way out north, once it is open.
+    bool overExit = false;
     // An enemy clicked with nothing selected; the unit card shows it read-only (V4).
     std::optional<UnitId> inspected;
     // Near view: the unit of the soldier under a world point, consulted when no counter or block is hit (V5).
@@ -115,6 +117,10 @@ std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const
 
 // The attack choice of the first selected company of horse, or nothing without one.
 std::optional<Tactic> ridersTactic(const OrderState &state, const Battle &battle);
+
+// Whether to show what a withdrawal would bring: the way out is open, and the general is selected or the pointer rests
+// on the exit.
+bool withdrawalShown(const Battle &battle, const OrderState &state);
 
 OrderEffect applyKey(OrderState &state, const Battle &battle, OrderKey key, const std::vector<float> &speeds);
 

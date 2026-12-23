@@ -326,7 +326,6 @@ void App::drawFrame() {
     frame.body = &fontFor(active(), FontFace::Body);
     frame.title = &fontFor(active(), title.face);
     frame.titleBold = title.bold;
-    frame.exit = &data_.scenario.exit;
     frame.startClock = data_.scenario.startClock;
     frame.alpha = std::clamp(accumulator_, 0.f, 1.f);
     frame.wallTime = soundTime_;
