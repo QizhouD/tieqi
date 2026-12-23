@@ -7,6 +7,7 @@
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <span>
@@ -34,7 +35,10 @@ enum class HudAction : std::uint8_t {
     Language0,
     Language1,
     Language2,
-    ToggleReducedMotion
+    ToggleReducedMotion,
+    // G1: Restart keeps the battle number, NewBattle draws another, EditNumber types one on the intro card.
+    NewBattle,
+    EditNumber
 };
 
 // One entry of the settings card. Each label is drawn in its own language's font.
@@ -70,6 +74,11 @@ struct HudFrame {
     // figure from the soldier atlas.
     const std::map<std::string, const sf::Texture *> *portraits = nullptr;
     const sf::Texture *soldierAtlas = nullptr;
+    // The battle number (G1). A replay locks it: its orders belong to that number.
+    std::uint64_t battleNumber = 1;
+    bool numberLocked = false;
+    // What has been typed so far while the number is being edited.
+    std::optional<std::string_view> numberTyped;
 };
 
 // The intro (before the battle starts) or the result overlay covers the battlefield.

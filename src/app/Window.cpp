@@ -298,6 +298,7 @@ bool Window::isKeyDown(sf::Keyboard::Key key) const { return held_.down(key) || 
 sf::Keyboard::Key Window::keyFromName(const std::string &name) {
     static const std::unordered_map<std::string, sf::Keyboard::Key> named = {
         {"Enter", sf::Keyboard::Key::Enter},
+        {"Backspace", sf::Keyboard::Key::Backspace},
         {"Escape", sf::Keyboard::Key::Escape},
         {"Esc", sf::Keyboard::Key::Escape},
         {"Space", sf::Keyboard::Key::Space},
