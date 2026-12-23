@@ -23,6 +23,7 @@ enum class HudAction : std::uint8_t {
     Speed0,
     Speed1,
     Speed2,
+    Speed3,
     ToggleSound,
     Restart,
     Hold,

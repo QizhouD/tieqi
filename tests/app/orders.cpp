@@ -15,6 +15,9 @@ using namespace tq;
 
 namespace {
 
+// The scripts below are timed for eight battlefield seconds a second, whatever pace the game ships with.
+constexpr float kScriptPace = 8.f;
+
 GameData loadByeok() { return loadGameData(std::filesystem::path(TQ_SOURCE_DIR) / "data", "byeokjegwan.json"); }
 
 Battle makeBattle(const GameData &data) {
@@ -96,8 +99,8 @@ TEST_CASE("a pointer script selects, boxes, moves, attacks, splits and joins") {
     script << "1.25 press F\n";
     script << "1.75 press G\n";
     std::istringstream in(script.str());
-    const ControlPlayback play = playControlScript(battle, in, data.config.timeScale, data.config.playerSpeeds, mapW,
-                                                   mapH, data.config.defaultSpeed);
+    const ControlPlayback play =
+        playControlScript(battle, in, kScriptPace, data.config.playerSpeeds, mapW, mapH, data.config.defaultSpeed);
 
     std::string logged;
     for (const Command &command : play.commands) {
@@ -139,7 +142,7 @@ TEST_CASE("orders wait for the first tick and still accept input while paused") 
     early << "0 click " << text(click.x) << ' ' << text(click.y) << "\n0.50 press H\n";
     std::istringstream earlyIn(early.str());
     const ControlPlayback blocked =
-        playControlScript(battle, earlyIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(battle, earlyIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(blocked.commands.empty());
     CHECK(blocked.state.selected.empty());
     CHECK(battle.tick() == 0);
@@ -154,7 +157,7 @@ TEST_CASE("orders wait for the first tick and still accept input while paused") 
     later << "1.20 press R\n";
     std::istringstream laterIn(later.str());
     const ControlPlayback play =
-        playControlScript(paused, laterIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(paused, laterIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     std::string logged;
     for (const Command &command : play.commands) {
         logged += commandText(command);
@@ -179,16 +182,19 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     Battle half = makeBattle(data);
     std::istringstream halfScript("0 press 1\n");
     const ControlPlayback slowed =
-        playControlScript(half, halfScript, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(half, halfScript, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(slowed.speed == doctest::Approx(0.5f));
     CHECK(half.tick() == 0);
 
     Battle speeds = makeBattle(data);
     std::istringstream speedScript("0 press 3\n");
     const ControlPlayback speed =
-        playControlScript(speeds, speedScript, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(speeds, speedScript, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(speed.speed == doctest::Approx(2.f));
     CHECK(speed.commands.empty());
+    std::istringstream fastScript("0 press 4\n");
+    CHECK(playControlScript(speeds, fastScript, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f).speed ==
+          doctest::Approx(4.f));
 
     Battle touch = makeBattle(data);
     const UnitId left = named(touch, "jiading_left");
@@ -202,7 +208,7 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     touchScript << "0.50 touchclick " << text(foe.x) << ' ' << text(foe.y) << '\n';
     std::istringstream touchIn(touchScript.str());
     const ControlPlayback touched =
-        playControlScript(touch, touchIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(touch, touchIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     REQUIRE(touched.commands.size() == 1);
     CHECK(touched.commands[0].type == Command::Type::Attack);
     CHECK(touched.commands[0].target == enemy);
@@ -215,7 +221,7 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     mouseScript << "0.40 click " << text(foe.x) << ' ' << text(foe.y) << '\n';
     std::istringstream mouseIn(mouseScript.str());
     const ControlPlayback clicked =
-        playControlScript(mouse, mouseIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(mouse, mouseIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     REQUIRE(clicked.commands.size() == 1);
     CHECK(clicked.commands[0].type == Command::Type::Attack);
     CHECK(clicked.state.hover == enemy);
@@ -241,7 +247,7 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     std::istringstream shiftIn(shiftScript.str());
     Battle shiftBattle = makeBattle(data);
     const ControlPlayback shifted =
-        playControlScript(shiftBattle, shiftIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(shiftBattle, shiftIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(shifted.state.selected == std::vector<UnitId>{general, left, right});
     REQUIRE(shifted.commands.size() == 1);
     CHECK(shifted.commands[0].type == Command::Type::Move);
@@ -252,7 +258,7 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
               << "\n0.38 down LControl\n0.40 press A\n0.42 up LControl\n0.50 press Esc\n";
     std::istringstream allIn(allScript.str());
     const ControlPlayback cleared =
-        playControlScript(all, allIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(all, allIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(cleared.state.selected.empty());
     CHECK_FALSE(cleared.state.pending.has_value());
 
@@ -260,20 +266,20 @@ TEST_CASE("speed, touch confirm, shift, box and selection keys") {
     Battle every = makeBattle(data);
     std::istringstream everyIn("0 press Space\n0.24 down LControl\n0.25 press A\n0.26 up LControl\n");
     const ControlPlayback everyone =
-        playControlScript(every, everyIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(every, everyIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(everyone.state.selected.size() == 6);
     CHECK(everyone.state.selected.front() == general);
 
     Battle plain = makeBattle(data);
     std::istringstream plainIn("0 press Space\n0.25 press A\n0.30 down A\n0.40 up A\n");
     const ControlPlayback alone =
-        playControlScript(plain, plainIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(plain, plainIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(alone.state.selected.empty());
 
     Battle released = makeBattle(data);
     std::istringstream releasedIn("0 press Space\n0.24 down LControl\n0.25 up LControl\n0.30 press A\n");
     const ControlPlayback afterUp =
-        playControlScript(released, releasedIn, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+        playControlScript(released, releasedIn, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     CHECK(afterUp.state.selected.empty());
 
     OrderState state;
@@ -309,8 +315,7 @@ TEST_CASE("right click moves on empty ground and attacks an enemy") {
     script << "0.55 rclick " << text(ground.x) << ' ' << text(ground.y) << '\n';
     script << "0.70 rclick " << text(foe.x) << ' ' << text(foe.y) << '\n';
     std::istringstream in(script.str());
-    const ControlPlayback play =
-        playControlScript(battle, in, data.config.timeScale, data.config.playerSpeeds, mapW, mapH, 1.f);
+    const ControlPlayback play = playControlScript(battle, in, kScriptPace, data.config.playerSpeeds, mapW, mapH, 1.f);
     REQUIRE(play.commands.size() == 2);
     CHECK(play.commands[0].type == Command::Type::Move);
     CHECK(play.commands[0].point.x == doctest::Approx(440.f).epsilon(0.001));

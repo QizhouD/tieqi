@@ -27,6 +27,8 @@ namespace tq {
 namespace {
 // Films play at 30 frames a second.
 constexpr float kFilmStep = 1.f / 30.f;
+// The frame rate report runs a whole battle, so it takes the fastest speed.
+constexpr float kPerfSpeed = 4.f;
 
 sf::String utf8(std::string_view text) { return sf::String::fromUtf8(text.begin(), text.end()); }
 
@@ -107,7 +109,7 @@ App::App(std::filesystem::path root, LaunchOptions options, std::filesystem::pat
         }
     }
     if (perf_) {
-        speed_ = 2.f;
+        speed_ = kPerfSpeed;
     }
     audio_.setMuted(!data_.config.sound || audio_.masterVolume() <= 0.f);
     audio_.loadDefaults(root_ / "assets" / "audio");
@@ -428,8 +430,8 @@ void App::applyHud(HudAction action) {
         saveSettings();
         return;
     }
-    if (action == HudAction::Speed0 || action == HudAction::Speed1 || action == HudAction::Speed2) {
-        const std::size_t index = action == HudAction::Speed0 ? 0 : action == HudAction::Speed1 ? 1 : 2;
+    if (action >= HudAction::Speed0 && action <= HudAction::Speed3) {
+        const std::size_t index = static_cast<std::size_t>(action) - static_cast<std::size_t>(HudAction::Speed0);
         if (index < speeds.size()) {
             speed_ = speeds[index];
         }
@@ -672,7 +674,7 @@ void App::reportPerf(std::vector<float> samples) {
 void App::run() {
     if (perf_) {
         window_.unlimitedFrameRate();
-        speed_ = 2.f;
+        speed_ = kPerfSpeed;
         running_ = true;
     }
     sf::Clock frameClock;

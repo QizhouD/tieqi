@@ -178,8 +178,8 @@ TEST_CASE("byeokjegwan data matches the scenario file") {
     CHECK(scenario.result.decisiveEnemyBroken == 6);
     CHECK(scenario.result.minorRate == doctest::Approx(0.35f));
 
-    CHECK(data.config.timeScale == doctest::Approx(8.f));
-    CHECK(data.config.playerSpeeds.size() == 3);
+    CHECK(data.config.timeScale == doctest::Approx(4.f));
+    CHECK(data.config.playerSpeeds.size() == 4);
     CHECK(data.config.defaultSpeed == doctest::Approx(1.f));
     CHECK(data.config.maxTicksPerFrame == 8);
     CHECK(data.config.language == "zh-Hant");

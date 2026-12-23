@@ -19,7 +19,7 @@ English follows the Traditional Chinese text.
 - 點選部隊：選中我軍；Shift 多選，拖動框選，Ctrl+A 全選可戰部隊。
 - 點地面：移動；點敵軍即進攻，距離夠會自動衝鋒。右鍵也可以下令。
 - 懸停敵軍：右側顯示衝擊預估和全部修正項。
-- 快捷鍵：空格 開戰／暫停，1 2 3 變速，H 堅守，R 撤往北口，F 分兵，G 合兵，Esc 取消，F5 全螢幕。
+- 快捷鍵：空格 開戰／暫停，1 2 3 4 變速，H 堅守，R 撤往北口，F 分兵，G 合兵，Esc 取消，F5 全螢幕。
 - 鏡頭：WASD 或方向鍵移動，Shift 加速，滾輪縮放，中鍵拖動，Home 看全圖。
 - 按住 Alt：近景時顯示所有部隊的狀態條（兵力、士氣）。
 - 局號：每次開新局都會換一個局號，戰況隨之不同。開局畫面可以換一局，或點號碼自行輸入；戰後可選「再戰」或「同局再戰」。
@@ -59,7 +59,7 @@ CONTROLS
 - Click a unit: select your units; Shift to add, drag to box-select, Ctrl+A selects every unit able to fight.
 - Click the ground: move; click an enemy to attack (units charge when close enough). Right-click works too.
 - Hover an enemy: the right panel shows the charge estimate and every modifier.
-- Keys: Space begin/pause, 1 2 3 speed, H hold, R retreat to the north exit, F split, G join, Esc cancel, F5 fullscreen.
+- Keys: Space begin/pause, 1 2 3 4 speed, H hold, R retreat to the north exit, F split, G join, Esc cancel, F5 fullscreen.
 - Camera: WASD or arrow keys to move, Shift for speed, wheel to zoom, middle-drag to pan, Home for the whole map.
 - Hold Alt: in the near view, show the status bars (men, morale) of every unit.
 - Battle number: every new battle gets its own number and plays out differently. On the opening screen you can draw another or click the number to type one; afterwards choose "Fight again" or "Same battle".

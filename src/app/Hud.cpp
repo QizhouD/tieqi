@@ -376,7 +376,7 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     const float restartW = 64.f;
     const float soundW = std::max(
         40.f, pen.measure(*pen.body, strings.text("ui.sound"), fontPx(13.f, pen.scale), false) / pen.scale + 16.f);
-    const float speedW = 52.f;
+    const float speedW = 46.f;
     const float runW =
         std::max(88.f, pen.measure(*pen.body, runLabel, fontPx(13.f, pen.scale), false) / pen.scale + 22.f);
     const float settingsW = std::max(
@@ -387,14 +387,15 @@ void Hud::draw(sf::RenderTarget &target, const HudFrame &frame) {
     button(place(soundW), 12.f, soundW, 30.f, strings.text("ui.sound"), HudAction::ToggleSound, true, !frame.muted,
            false);
     const std::vector<float> &speeds = *frame.speeds;
-    const int speedCount = std::min(3, static_cast<int>(speeds.size()));
+    const int speedCount = std::min(4, static_cast<int>(speeds.size()));
     cursor -= speedW * static_cast<float>(speedCount);
     const float speedX = cursor;
     cursor -= 6.f;
     for (int index = 0; index < speedCount; ++index) {
         const float x = speedX + speedW * static_cast<float>(index);
         const bool pressed = std::fabs(frame.speed - speeds[static_cast<std::size_t>(index)]) < 0.02f;
-        const HudAction action = index == 0 ? HudAction::Speed0 : index == 1 ? HudAction::Speed1 : HudAction::Speed2;
+        constexpr HudAction kActions[] = {HudAction::Speed0, HudAction::Speed1, HudAction::Speed2, HudAction::Speed3};
+        const HudAction action = kActions[index];
         button(x, 12.f, speedW, 30.f, speedText(speeds[static_cast<std::size_t>(index)]), action, true, pressed, false);
     }
     button(place(runW), 12.f, runW, 30.f, runLabel, HudAction::ToggleRun, !ended, false, false);

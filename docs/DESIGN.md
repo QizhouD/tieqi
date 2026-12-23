@@ -27,7 +27,7 @@ Each counter is one logical unit moving in real time on a continuous map; combat
 
 ### Time and scale
 
-- Pausable real time at 0.5×, 1×, and 2×; orders can be given while paused.
+- Pausable real time at 0.5×, 1×, 2×, and 4×; orders can be given while paused.
 - Logic updates at a fixed step of 10 times per second, decoupled from the render frame rate; combat resolves every 0.5 seconds.
 - One map unit is about one metre (the scale bar is drawn with a Ming pace at about 1.6 m). In the full version movement speeds are entered as real speeds (m/s) and multiplied by a single time compression factor; changing the pace means changing only this number.
 

@@ -23,7 +23,20 @@ inline constexpr float kSoldierPickRadius = 2.5f;
 // A drag starts a box only after this many logical pixels. A drag that begins on a unit stays a click.
 inline constexpr float kDragThresholdPx = 6.f;
 
-enum class OrderKey : std::uint8_t { Space, Speed1, Speed2, Speed3, Hold, Retreat, Split, Join, Tactic, All, Cancel };
+enum class OrderKey : std::uint8_t {
+    Space,
+    Speed1,
+    Speed2,
+    Speed3,
+    Speed4,
+    Hold,
+    Retreat,
+    Split,
+    Join,
+    Tactic,
+    All,
+    Cancel
+};
 
 struct OrderState {
     std::vector<UnitId> selected;

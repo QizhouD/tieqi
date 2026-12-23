@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "time_scale": 8,              // battlefield seconds per wall-clock second; 8 matches the prototype pace
-  "player_speeds": [0.5, 1, 2], // hotkeys 1, 2, 3
+  "time_scale": 4,              // battlefield seconds per wall-clock second; the prototype ran at 8
+  "player_speeds": [0.5, 1, 2, 4], // hotkeys 1, 2, 3, 4
   "default_speed": 1,
   "max_ticks_per_frame": 8,
   "language": "zh-Hant",        // zh-Hant (Traditional Chinese), en, ko

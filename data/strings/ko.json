@@ -255,7 +255,7 @@
     "ui.help.hover": "적 위에 올리기",
     "ui.help.hover_body": "오른쪽에 충격 예측과 모든 보정 항목 표시",
     "ui.help.keys": "단축키",
-    "ui.help.keys_body": "스페이스 일시정지, 1 2 3 속도, H 고수, R 철수, F 분병, G 합병, T 기병 전법, Esc 취소",
+    "ui.help.keys_body": "스페이스 일시정지, 1 2 3 4 속도, H 고수, R 철수, F 분병, G 합병, T 기병 전법, Esc 취소",
     "ui.help.camera": "시점",
     "ui.help.camera_body": "WASD 또는 방향키로 이동, Shift로 가속, 휠로 확대·축소, 가운데 버튼 드래그로 이동, Home으로 전체 지도",
     "ui.help.status": "Alt 누르기",
