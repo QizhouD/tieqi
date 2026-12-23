@@ -23,7 +23,7 @@ inline constexpr float kSoldierPickRadius = 2.5f;
 // A drag starts a box only after this many logical pixels. A drag that begins on a unit stays a click.
 inline constexpr float kDragThresholdPx = 6.f;
 
-enum class OrderKey : std::uint8_t { Space, Speed1, Speed2, Speed3, Hold, Retreat, Split, Join, All, Cancel };
+enum class OrderKey : std::uint8_t { Space, Speed1, Speed2, Speed3, Hold, Retreat, Split, Join, Tactic, All, Cancel };
 
 struct OrderState {
     std::vector<UnitId> selected;
@@ -71,6 +71,7 @@ inline PreviewPaint previewPaint(Verdict verdict) {
     case Verdict::Pursuit:
         return {{0x4f, 0x8a, 0x4b, 255}, 0.85f};
     case Verdict::Even:
+    case Verdict::Circle:
         return {{0xc9, 0x96, 0x2f, 255}, 0.9f};
     case Verdict::Unfavored:
     case Verdict::PikeWall:
@@ -98,6 +99,9 @@ UnitId pickUnit(const Battle &battle, float worldX, float worldY, float pixelsPe
 // zoom is the map camera; picking and orders convert the pointer through it.
 std::vector<Command> applyPointer(OrderState &state, const Battle &battle, const PointerSample &sample, float mapW,
                                   float mapH, float alpha, const Zoom &zoom = {});
+
+// The attack choice of the first selected company of horse, or nothing without one.
+std::optional<Tactic> ridersTactic(const OrderState &state, const Battle &battle);
 
 OrderEffect applyKey(OrderState &state, const Battle &battle, OrderKey key, const std::vector<float> &speeds);
 

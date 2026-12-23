@@ -8,6 +8,9 @@
 
 namespace tq {
 
+// What the terrain doctrine has a unit doing. None under the pursue doctrine and for the Ming.
+enum class AiStance : std::uint8_t { None, Hold, Brace, Counter, Bound, FallBack, Assault, Ring };
+
 struct Unit {
     UnitId id = kNoUnit;
     std::uint16_t type = 0;
@@ -48,6 +51,18 @@ struct Unit {
     bool vanguard = false;
     bool deploying = false;
     UnitId origin = kNoUnit;
+    // The ground this unit defends, chosen by the terrain doctrine.
+    std::optional<Vec2> post;
+    AiStance stance = AiStance::None;
+    // The player's standing choice for this company's attacks.
+    Tactic tactic = Tactic::Auto;
+    Formation formation = Formation::Line;
+    // Seconds until the formation is complete. Until then it gives no advantage.
+    float formSec = 0.f;
+    RiderAct act = RiderAct::None;
+    // Riding round a target: which way (1 is clockwise on the map), and how far so far in radians.
+    float turnWay = 1.f;
+    float lap = 0.f;
 };
 
 enum class NameSuffix : std::uint8_t { None, Remnant, Detachment, Combined };

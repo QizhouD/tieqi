@@ -286,6 +286,9 @@ RunResult runBattle(const GameData &data, const RunRequest &request) {
             applyPolicy(battle, request.policy, state, result.replay.commands);
         }
         battle.step();
+        if (state.phase2At == 0 && battle.phase() >= 2) {
+            state.phase2At = battle.tick();
+        }
         if (state.phase3At == 0 && battle.phase() >= 3) {
             state.phase3At = battle.tick();
         }

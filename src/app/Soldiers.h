@@ -77,6 +77,10 @@ SoldierGrid soldierGrid(const UnitType &type, const Unit &unit);
 // Local slot position: x along the facing (front positive), y across the frontage.
 Vec2 soldierSlot(const SoldierGrid &grid, int index);
 
+// The same places in another formation (C9), so that every man keeps his slot and walks to it by himself. A wedge
+// draws the files back from the point; a ring stands in circles, the grid's rim outermost.
+Vec2 formationSlot(const SoldierGrid &grid, int index, Formation formation);
+
 // MingStandard is the Ming general's own unit (Li Rusong's guard); every other Ming unit carries a pennant (V9).
 enum class BannerKind : std::uint8_t { None, Ming, MingStandard, JpVanguard, JpMain };
 

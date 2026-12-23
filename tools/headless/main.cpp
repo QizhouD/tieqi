@@ -19,6 +19,7 @@ struct Args {
     int runs = 1;
     tq::PolicyKind policy = tq::PolicyKind::Scripted;
     bool ai = true;
+    std::optional<tq::AiDoctrine> doctrine;
     std::uint32_t maxTicks = 18000;
     std::optional<std::filesystem::path> out;
     std::optional<std::filesystem::path> replayDir;
@@ -30,7 +31,8 @@ struct Args {
 
 void usage() {
     std::cerr << "tq_headless --scenario byeokjegwan --seed 1 --runs 30 --policy scripted\n"
-              << "            [--no-ai] [--max-ticks 18000] [--out runs.csv] [--replay-dir replays/]\n"
+              << "            [--no-ai] [--doctrine pursue|terrain] [--max-ticks 18000] [--out runs.csv] [--replay-dir "
+                 "replays/]\n"
               << "            [--events-out trace.jsonl] [--data-root data]\n";
 }
 
@@ -58,8 +60,22 @@ bool parse(int argc, char **argv, Args &args) {
                 args.policy = tq::PolicyKind::Passive;
             } else if (value == "scripted") {
                 args.policy = tq::PolicyKind::Scripted;
+            } else if (value == "raid") {
+                args.policy = tq::PolicyKind::Raid;
+            } else if (value == "wait") {
+                args.policy = tq::PolicyKind::Wait;
             } else {
-                std::cerr << "policy must be passive or scripted\n";
+                std::cerr << "policy must be passive, scripted, raid, or wait\n";
+                return false;
+            }
+        } else if (flag == "--doctrine") {
+            const std::string value = need("--doctrine");
+            if (value == "pursue") {
+                args.doctrine = tq::AiDoctrine::Pursue;
+            } else if (value == "terrain") {
+                args.doctrine = tq::AiDoctrine::Terrain;
+            } else {
+                std::cerr << "doctrine must be pursue or terrain\n";
                 return false;
             }
         } else if (flag == "--no-ai") {
@@ -132,7 +148,10 @@ int main(int argc, char **argv) {
             return 2;
         }
         const std::filesystem::path dataDir = findData(args);
-        const tq::GameData data = tq::loadGameData(dataDir, args.scenario + ".json");
+        tq::GameData data = tq::loadGameData(dataDir, args.scenario + ".json");
+        if (args.doctrine) {
+            data.scenario.ai.doctrine = *args.doctrine;
+        }
         if (args.replayDir) {
             std::filesystem::create_directories(*args.replayDir);
         }
@@ -170,10 +189,10 @@ int main(int argc, char **argv) {
         std::ostringstream csv;
         csv << "seed,policy,end_tick,end_kind,grade,saved_rate,warn_tick,phase2_tick,phase3_tick,reinforce_tick,"
                "ming_lost,jp_lost,ming_broken,jp_broken,impacts,best_impact,events\n";
-        const char *policyName = args.policy == tq::PolicyKind::Passive ? "passive" : "scripted";
+        const char *policy = tq::policyName(args.policy);
         for (int i = 0; i < args.runs; ++i) {
             const tq::RunResult &result = results[static_cast<std::size_t>(i)];
-            csv << (args.seed + static_cast<std::uint64_t>(i)) << ',' << policyName << ',' << result.endTick << ','
+            csv << (args.seed + static_cast<std::uint64_t>(i)) << ',' << policy << ',' << result.endTick << ','
                 << result.endKind << ',' << result.grade << ',' << result.savedRate << ',' << field(result.warnTick)
                 << ',' << field(result.phase2Tick) << ',' << field(result.phase3Tick) << ','
                 << field(result.reinforceTick) << ',' << result.mingLost << ',' << result.jpLost << ','

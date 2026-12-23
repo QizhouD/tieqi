@@ -16,7 +16,13 @@ namespace {
 
 std::filesystem::path sourceRoot() { return TQ_SOURCE_DIR; }
 
-GameData byeokjegwan() { return loadGameData(sourceRoot() / "data", "byeokjegwan.json"); }
+// These cases cover the prototype's AI, which the scenario no longer uses by default. ground.cpp covers the one it does
+// use.
+GameData byeokjegwan() {
+    GameData data = loadGameData(sourceRoot() / "data", "byeokjegwan.json");
+    data.scenario.ai.doctrine = AiDoctrine::Pursue;
+    return data;
+}
 
 bool near(float actual, float expected) { return std::fabs(actual - expected) < 0.0001f; }
 

@@ -64,6 +64,9 @@ void addChargeMods(Preview &preview, const ChargeDetail &detail) {
     if (detail.pikeFront) {
         addMod(preview, ModKind::Pike, detail.pikeMul);
     }
+    if (detail.wedgeMul != 1.f) {
+        addMod(preview, ModKind::Wedge, detail.wedgeMul);
+    }
     if (detail.momentum != 1.f) {
         addMod(preview, ModKind::Momentum, detail.momentum);
     }
@@ -122,7 +125,7 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
         preview.notes.push_back(NoteKind::OwnWavering);
     }
 
-    preview.side = sideOf(target.pos, target.facing, target.depth, target.frontage, attacker.pos);
+    preview.side = facedSide(target, attacker.pos);
     if (!canCharge) {
         const MeleeDetail detail = meleeCalc(attacker, attackerType, target, targetType, battle.terrainAt(attacker.pos),
                                              battle.terrainAt(target.pos));
@@ -155,12 +158,21 @@ Preview previewAttack(const Battle &battle, UnitId attackerId, UnitId targetId) 
         }
         return preview;
     }
-    const ChargeDetail detail = chargeCalc(attacker, attackerType, target, targetType, battle.terrainAt(attacker.pos),
+    const Tactic plan = battle.planAttack(attackerId, targetId);
+    Unit planned = attacker;
+    if (plan == Tactic::Wedge) {
+        planned.formation = Formation::Wedge;
+        planned.formSec = 0.f;
+        preview.notes.insert(preview.notes.begin(), NoteKind::Wedge);
+    } else if (plan == Tactic::Circle) {
+        preview.notes.insert(preview.notes.begin(), NoteKind::Circle);
+    }
+    const ChargeDetail detail = chargeCalc(planned, attackerType, target, targetType, battle.terrainAt(attacker.pos),
                                            battle.terrainAt(target.pos), true);
     preview.kind = Preview::Kind::Charge;
     preview.ratio = detail.ratio;
     preview.side = detail.side;
-    preview.verdict = chargeVerdict(detail, target);
+    preview.verdict = plan == Tactic::Circle ? Verdict::Circle : chargeVerdict(detail, target);
     addChargeMods(preview, detail);
     return preview;
 }

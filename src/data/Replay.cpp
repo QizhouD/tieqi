@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -34,6 +35,8 @@ const char *commandName(Command::Type type) {
         return "spawn";
     case Command::Type::Rout:
         return "rout";
+    case Command::Type::Tactic:
+        return "tactic";
     }
     return "move";
 }
@@ -63,7 +66,31 @@ Command::Type commandType(const std::string &file, const std::string &name) {
     if (name == "rout") {
         return Command::Type::Rout;
     }
+    if (name == "tactic") {
+        return Command::Type::Tactic;
+    }
     fail(file, "unknown command " + name);
+}
+
+constexpr std::array<std::pair<const char *, Tactic>, 4> kTactics{
+    {{"auto", Tactic::Auto}, {"line", Tactic::Line}, {"wedge", Tactic::Wedge}, {"circle", Tactic::Circle}}};
+
+const char *tacticName(Tactic tactic) {
+    for (const auto &[name, value] : kTactics) {
+        if (value == tactic) {
+            return name;
+        }
+    }
+    return "auto";
+}
+
+Tactic tacticOf(const std::string &file, const std::string &name) {
+    for (const auto &[known, value] : kTactics) {
+        if (name == known) {
+            return value;
+        }
+    }
+    fail(file, "unknown tactic " + name);
 }
 
 } // namespace
@@ -102,6 +129,9 @@ void saveReplay(const std::filesystem::path &path, const Replay &replay) {
         }
         if (command.facing) {
             item["facing"] = *command.facing;
+        }
+        if (command.tactic) {
+            item["tactic"] = tacticName(*command.tactic);
         }
         commands.push_back(std::move(item));
     }
@@ -199,6 +229,15 @@ Replay loadReplay(const std::filesystem::path &path) {
             }
             command.facing = item["facing"].get<float>();
         }
+        if (item.contains("tactic")) {
+            if (!item["tactic"].is_string()) {
+                fail(file, "tactic must be a string");
+            }
+            command.tactic = tacticOf(file, item["tactic"].get<std::string>());
+        }
+        if (command.type == Command::Type::Tactic && !command.tactic) {
+            fail(file, "a tactic command needs tactic");
+        }
         if (command.type == Command::Type::Spawn && (!command.unitType || !command.point)) {
             fail(file, "spawn needs unit_type and point");
         }
@@ -237,6 +276,7 @@ std::optional<Command> resolveCommand(const Battle &battle, const GameDefs &defs
             issued.units.push_back(*unit);
         }
     }
+    issued.tactic = command.tactic.value_or(Tactic::Auto);
     if (command.target) {
         issued.target = resolveUnit(battle, *command.target).value_or(kNoUnit);
     }
@@ -267,6 +307,9 @@ ReplayCommand recordCommand(const Battle &battle, const GameDefs &defs, const Co
     }
     if (command.type == Command::Type::Attack) {
         recorded.target = unitName(battle, command.target);
+    }
+    if (command.type == Command::Type::Tactic) {
+        recorded.tactic = command.tactic;
     }
     if (command.type == Command::Type::Spawn && command.unitType < defs.types.size()) {
         recorded.unitType = defs.types[command.unitType].id;

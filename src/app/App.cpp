@@ -419,6 +419,8 @@ void App::applyHud(HudAction action) {
         key = OrderKey::Split;
     } else if (action == HudAction::Join) {
         key = OrderKey::Join;
+    } else if (action == HudAction::Tactic) {
+        key = OrderKey::Tactic;
     }
     OrderEffect effect = applyKey(orders_, *battle_, key, speeds);
     for (Command &command : effect.commands) {

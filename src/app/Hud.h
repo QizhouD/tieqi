@@ -29,6 +29,7 @@ enum class HudAction : std::uint8_t {
     Retreat,
     Split,
     Join,
+    Tactic,
     Cancel,
     ConfirmAttack,
     ToggleSettings,
