@@ -611,12 +611,18 @@ void Battle::rideRound(Unit &unit, Unit &target) {
     unit.runDist = 0.f;
     if (goal.x != unit.pos.x || goal.y != unit.pos.y) {
         unit.stillSec = 0.f;
-        const float want = directionOf(unit.pos, goal);
+        // The column wheels as it rides instead of stopping to turn on the spot, and never with its heads to the
+        // target.
+        float want = directionOf(unit.pos, goal);
+        const float turn = angDiff(want, unit.facing);
+        const float inward = angDiff(std::atan2(-out.y, -out.x), unit.facing);
+        if (std::fabs(turn) > kCircleWheel && inward * turn > 0.f && std::fabs(inward) < std::fabs(turn)) {
+            want = unit.facing - std::copysign(kCircleWheel, turn);
+        }
         unit.facing = turnToward(unit.facing, want, type.turn * kTickSeconds);
-        const float fast = std::max(type.walk, type.run * kCircleSpeed);
-        unit.speed += std::clamp(fast - unit.speed, -kSpeedBrake * kTickSeconds, kCavalryAccel * kTickSeconds);
-        const float travel = unit.speed * alignOf(true, std::fabs(angDiff(want, unit.facing))) *
-                             terrainSpeed(type.cls, terrainAt(unit.pos));
+        const float pace = type.run * kCircleSpeed;
+        unit.speed += std::clamp(pace - unit.speed, -kCircleAccel * kTickSeconds, kCircleAccel * kTickSeconds);
+        const float travel = unit.speed * terrainSpeed(type.cls, terrainAt(unit.pos));
         unit.pos = unit.pos + Vec2{std::cos(unit.facing), std::sin(unit.facing)} * (travel * kTickSeconds);
         clampPos(unit);
     } else {

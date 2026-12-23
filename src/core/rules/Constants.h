@@ -269,7 +269,9 @@ inline constexpr float kRingShot = 1.35f;
 // Riding round a target and shooting (C9).
 inline constexpr float kCircleMeters = 62.f;
 inline constexpr float kCircleStep = 0.5f;
-inline constexpr float kCircleSpeed = 0.7f;
+inline constexpr float kCircleSpeed = 0.6f;
+inline constexpr float kCircleAccel = 0.3f;
+inline constexpr float kCircleWheel = 1.2f;
 inline constexpr float kCircleShotMeters = 78.f;
 inline constexpr float kCircleReloadSec = 32.f;
 inline constexpr float kCircleShotMen = 0.012f;

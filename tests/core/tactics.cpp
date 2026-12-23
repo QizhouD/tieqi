@@ -257,3 +257,38 @@ TEST_CASE("the forecast knows the riders' plan") {
     CHECK(
         std::any_of(wedge.mods.begin(), wedge.mods.end(), [](const auto &mod) { return mod.kind == ModKind::Wedge; }));
 }
+
+TEST_CASE("riders come about in a curve near the target, without jerks") {
+    Field field({"liaodong_center", "van_yari", "van_samurai"});
+    field.place("liaodong_center", {440.f, 400.f}, kSouth);
+    field.place("van_yari", {450.f, 650.f}, -kSouth);
+    field.place("van_samurai", {420.f, 730.f}, -kSouth);
+    field.attack("liaodong_center", "van_yari");
+    float jerk = 0.f;
+    float farthest = 0.f;
+    float last = -1.f;
+    int turns = 0;
+    float way = 0.f;
+    for (int i = 0; i < 400; ++i) {
+        // Standing samurai shut off the southern half of the circle.
+        field.unit("van_samurai").order = {};
+        field.battle.step();
+        const Unit &rider = field.unit("liaodong_center");
+        if (rider.act != RiderAct::Circle || rider.lap == 0.f || !rider.contacts.empty()) {
+            last = -1.f;
+            continue;
+        }
+        const Vec2 step = rider.pos - rider.prevPos;
+        const float speed = std::hypot(step.x, step.y) / kTickSeconds;
+        if (last >= 0.f) {
+            jerk = std::max(jerk, std::fabs(speed - last) / kTickSeconds);
+        }
+        last = speed;
+        turns += way != 0.f && way != rider.turnWay ? 1 : 0;
+        way = rider.turnWay;
+        farthest = std::max(farthest, field.gap("liaodong_center", "van_yari"));
+    }
+    CHECK(turns >= 1);
+    CHECK(farthest < 160.f);
+    CHECK(jerk < 1.f);
+}

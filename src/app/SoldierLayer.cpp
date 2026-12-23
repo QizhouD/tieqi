@@ -14,6 +14,9 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kTickShow = kTickSeconds / kShowRate;
+// A column wheels no tighter than this (radians per metre), and takes up a turn over several ticks.
+constexpr float kSharpestBend = 0.045f;
+constexpr float kBendEase = 0.2f;
 // How fast a man and a horse turn, radians per battlefield second.
 constexpr float kTurnFoot = 2.6f;
 constexpr float kTurnHorse = 1.9f;
@@ -621,6 +624,7 @@ void SoldierLayer::look(const Battle &battle, float fraction) {
         sight.vel = capped((unit.pos - unit.prevPos) * (1.f / kTickSeconds), 14.f);
         sight.grid = soldierGrid(*sight.type, unit);
         sight.formation = unit.formation;
+        sight.bend = unit.formation == Formation::Column ? bands_[unit.id].bend : 0.f;
         sight.loose = unitLooseness(battle, unit, tuning_);
         sight.routed = routedState(unit.state);
         sight.engaged = !unit.contacts.empty() && !sight.routed;
@@ -683,6 +687,12 @@ Vec2 SoldierLayer::station(const Man &man, const Sight &sight, const Band &band,
         const Vec2 gather{-unit.depth * 0.3f + std::cos(angle) * radius, std::sin(angle) * radius};
         const float t = smooth((band.rallyAge - tuning_.gatherSec) / std::max(tuning_.reformSec, 0.1f));
         local = gather + (local - gather) * t;
+    }
+    if (std::abs(sight.bend) > 1e-4f) {
+        // A column follows its leaders round the bend instead of swinging its ends like a plank.
+        const float turn = sight.bend * local.x;
+        const float across = 1.f / sight.bend - local.y;
+        local = {std::sin(turn) * across, 1.f / sight.bend - std::cos(turn) * across};
     }
     return rotated(sight.pos, frame, local);
 }
@@ -971,6 +981,10 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
     } else {
         // Keep station. Small differences are not worth a step.
         want = sight.vel;
+        if (sight.bend != 0.f) {
+            const float turn = sight.bend * dot(post - sight.pos, headingOf(sight.facing));
+            want = rotated({}, turn, sight.vel);
+        }
         if (postDistance > tuning_.stationSlack || length(sight.vel) > kMovingSpeed) {
             // Everyone notices a gap in his own time, so ranks close up man by man.
             want = want + toPost * (tuning_.stationPull * (0.45f + 0.9f * soldierNoise(man.id, 0, 23)));
@@ -1021,7 +1035,10 @@ void SoldierLayer::act(Man &man, const Sight &sight, float seconds, float dt, fl
     }
 
     // Move.
-    const float accel = (cavalry ? tuning_.accelCavalry : tuning_.accelInfantry) *
+    const bool column = sight.formation == Formation::Column && man.burst <= 0.f && foe == nullptr;
+    const float accel = (column    ? tuning_.accelColumn
+                         : cavalry ? tuning_.accelCavalry
+                                   : tuning_.accelInfantry) *
                         (0.8f + 0.4f * soldierNoise(man.id, 0, 19)) * (length(want) < length(man.vel) ? 1.8f : 1.f);
     man.vel = capped(man.vel + capped(want - man.vel, accel * dt), topSpeed);
     man.pos = man.pos + man.vel * dt;
@@ -1254,6 +1271,12 @@ void SoldierLayer::tick(const Battle &battle, std::span<const Event> events) {
         Band &band = bands_[unit.id];
         const bool calm = unit.contacts.empty() && !routedState(unit.state) && band.rallyAge < 0.f;
         band.calmSec = calm ? band.calmSec + kTickSeconds : 0.f;
+        float bend = 0.f;
+        const float ridden = length(unit.pos - unit.prevPos);
+        if (unit.formation == Formation::Column && ridden > 0.5f) {
+            bend = std::clamp(angDiff(unit.facing, unit.prevFacing) / ridden, -kSharpestBend, kSharpestBend);
+        }
+        band.bend += (bend - band.bend) * kBendEase;
     }
     renumber(battle);
     const float dt = kTickSeconds / static_cast<float>(kSoldierSubsteps);

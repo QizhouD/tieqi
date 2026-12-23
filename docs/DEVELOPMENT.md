@@ -677,12 +677,13 @@ rides round, a ring that wavers or gets an order other than Hold
 
 Wherever the rules ask for the side a unit is attacked on, they use `facedSide`, which is `sideOf` except for a formed ring.
 
-**Riding round (`rideRound`).** The company rides at 0.7 of its running speed (at least its walk) round the target, on a
+**Riding round (`rideRound`).** The company rides at 0.6 of its running speed, gaining or losing no more than 0.3 m/s², round the target, on a
 circle of 62 m, or 115 m while swinging out to charge. While circling and within 78 m of the target it fires the three-eyed
 guns every 32 s: `kill(t, 0.012 * t.type.men)` and, if t can fight, `t.morale -= 6`. When the next point of the ride is off
 the map or within 52 m of another enemy company it turns round and rides the other way. With both ways closed, or with such a
 company within 52 m of the riders themselves (85 m if it is attacking them), it rides off, away from that company and the target,
 until a way is open again. Riders caught while circling or swinging out break away at once, at the usual cost.
+The riders never stop to turn on the spot: they come about in a curve at full pace, away from the target.
 
 ### Three-eyed guns
 
@@ -1543,7 +1544,8 @@ unchanged: the rules still move units, decide impacts, and count losses.
   frame rate or speed. Noise is hashed from per-soldier ids; `tq::Rng` is never touched.
 - Formations (C9): a wedge, a column, and a ring are only different places to stand (`formationSlot`). When the formation
   changes, the nearest men take the nearest front places and each walks or rides to his own; the shape is never animated as a
-  whole. In a ring every man faces outward.
+  whole. In a ring every man faces outward. A column bends along its ride: each man follows the leaders round the curve and
+  changes pace gently (`accelColumn`), so the ends do not swing like a plank.
 - Two clocks: men move in battlefield seconds, but clips play in show seconds (one tick = 0.1 show second), so a sword
   stroke lasts as long as a stroke at 1x speed.
 - Station: with nobody to fight, a man walks to his place in the ranks, each at his own pace and with his own
@@ -1843,7 +1845,7 @@ The phase 2 rule warns immediately once 3 vanguard units have broken and t ≥ 8
 | scripted | pursue | 0 / 25 / 23 / 52 | 2283 | 0.25 | 1659 | 1116 |
 | scripted | terrain | 0 / 52 / 23 / 25 | 2598 | 0.40 | 1907 | 805 |
 | raid | pursue | 0 / 33 / 59 / 8 | 1075 | 0.30 | 1362 | 1508 |
-| raid | terrain | 0 / 43 / 53 / 4 | 1076 | 0.32 | 1428 | 1170 |
+| raid | terrain | 0 / 42 / 54 / 4 | 1075 | 0.31 | 1428 | 1170 |
 | wait | pursue | 0 / 3 / 8 / 89 | 1615 | 0.00 | 964 | 422 |
 | wait | terrain | 0 / 0 / 100 / 0 | 1800 | 0.26 | 1164 | 277 |
 

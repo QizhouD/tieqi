@@ -166,6 +166,8 @@ class SoldierLayer {
         // Balls in the air toward this unit: show s until they land.
         std::vector<float> balls;
         Vec2 shotFrom{};
+        // How sharply a column is turning, radians per metre ridden, evened out over time.
+        float bend = 0.f;
     };
     struct Stray {
         Vec2 pos{};
@@ -196,6 +198,7 @@ class SoldierLayer {
         bool takeAim = false;
         bool loading = false;
         Formation formation = Formation::Line;
+        float bend = 0.f;
     };
     // Buckets of men by place, rebuilt every sub-step.
     class Neighbours {

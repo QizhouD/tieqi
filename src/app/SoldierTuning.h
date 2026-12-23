@@ -15,6 +15,7 @@ struct SoldierTuning {
     float stationPull = 0.7f;
     float stationSlack = 0.9f;
     float accelCavalry = 5.f;
+    float accelColumn = 1.6f; // riding round in column
     float accelInfantry = 3.5f;
     // How untidy each man stands, as a fraction of the spacing, and how much further loose ranks spread.
     float untidy = 0.34f;
@@ -75,10 +76,11 @@ struct SoldierSlider {
     float max;
 };
 
-inline constexpr std::array<SoldierSlider, 35> kSoldierSliders{{
+inline constexpr std::array<SoldierSlider, 36> kSoldierSliders{{
     {"station pull", &SoldierTuning::stationPull, 0.1f, 3.f},
     {"station slack (m)", &SoldierTuning::stationSlack, 0.f, 4.f},
     {"accel cavalry", &SoldierTuning::accelCavalry, 0.5f, 15.f},
+    {"accel column", &SoldierTuning::accelColumn, 0.5f, 15.f},
     {"accel infantry", &SoldierTuning::accelInfantry, 0.5f, 15.f},
     {"untidy", &SoldierTuning::untidy, 0.f, 1.f},
     {"loose spread", &SoldierTuning::looseSpread, 0.f, 2.f},
