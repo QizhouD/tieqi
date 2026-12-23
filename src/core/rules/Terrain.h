@@ -113,8 +113,8 @@ inline float heightAt(const MapDef &map, Vec2 point) {
 // 1 fully above, -1 fully below, 0 level.
 inline float above(float mine, float theirs) { return std::clamp((mine - theirs) / kHeightFull, -1.f, 1.f); }
 
-// The ground under a whole company, not just its middle. paddy, hill, and steep are the shares of the company on them. A road
-// is a matter of the middle alone: it is narrower than any front, and companies string out along it.
+// The ground under a whole company, not just its middle. paddy, hill, and steep are the shares of the company on them.
+// A road is a matter of the middle alone: it is narrower than any front, and companies string out along it.
 struct Ground {
     float paddy = 0.f;
     float hill = 0.f;
@@ -135,7 +135,7 @@ inline Ground groundAt(const MapDef &map, Vec2 pos, float facing, float depth, f
             const Vec2 point = pos + ahead * static_cast<float>(row) + side * static_cast<float>(column);
             const bool sheer = steepAt(map, point);
             const bool wet = !sheer && std::any_of(map.paddies.begin(), map.paddies.end(),
-                                         [&](const Aabb &box) { return contains(box, point); });
+                                                   [&](const Aabb &box) { return contains(box, point); });
             const float height = heightAt(map, point);
             paddy += wet ? 1 : 0;
             steep += sheer ? 1 : 0;

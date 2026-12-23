@@ -150,7 +150,8 @@ std::vector<MapTree> placeTrees(const MapDef &map, std::uint32_t seed, Aabb exit
             const Vec2 along = ridge.points[i + 1] - ridge.points[i];
             const int groves = std::max(1, static_cast<int>(std::hypot(along.x, along.y) / 90.f));
             for (int n = 0; n < groves; ++n)
-                centers.push_back(ridge.points[i] + along * ((static_cast<float>(n) + 0.5f) / static_cast<float>(groves)));
+                centers.push_back(ridge.points[i] +
+                                  along * ((static_cast<float>(n) + 0.5f) / static_cast<float>(groves)));
         }
     const float share = std::max(1.f, map.width * map.height / (kZoomFieldW * kZoomFieldH));
     const int margins = 2 * static_cast<int>(std::lround(4.f * std::sqrt(share)));
