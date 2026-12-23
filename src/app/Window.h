@@ -38,6 +38,8 @@ class Window {
     sf::RenderTarget &target();
     void close();
     void unlimitedFrameRate();
+    // The graphics card and OpenGL version drawing this window; empty when the driver does not say.
+    std::string graphics();
     // Sees every event first. Returning true keeps keyboard and pointer input from the game; close and resize
     // still apply.
     void setEventHook(std::function<bool(const sf::Event &)> hook) { hook_ = std::move(hook); }

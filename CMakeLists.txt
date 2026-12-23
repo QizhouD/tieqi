@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(tieqi VERSION 0.1.1 LANGUAGES CXX)
+project(tieqi VERSION 0.2.0 LANGUAGES CXX)
 
 option(TQ_DEV_TOOLS "Build the ImGui dev tools" OFF)
 option(TQ_BUILD_TESTS "Build tests" ON)
@@ -52,6 +52,7 @@ add_executable(tieqi
     src/app/AudioManager.cpp
     src/app/ParticleSystem.cpp
     src/app/Launch.cpp
+    src/app/PerfReport.cpp
     src/app/SaveData.cpp
     src/app/Script.cpp
     src/app/Synth.cpp
@@ -143,6 +144,7 @@ if(TQ_BUILD_TESTS)
         tests/parity/duel.cpp
         tests/parity/baseline.cpp
         tests/app/battle_number.cpp
+        tests/app/perf_report.cpp
         tests/app/shell.cpp
         tests/app/pieces.cpp
         tests/app/orders.cpp
@@ -161,6 +163,7 @@ if(TQ_BUILD_TESTS)
         src/app/TextCache.cpp
         src/app/dev/Intent.cpp
         src/app/Launch.cpp
+        src/app/PerfReport.cpp
         src/app/Orders.cpp
         src/app/Report.cpp
         src/app/SaveData.cpp
