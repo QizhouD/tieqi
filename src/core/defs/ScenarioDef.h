@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/defs/MapDef.h"
+#include "core/sim/Types.h"
 
 #include <cstdint>
 #include <string>
@@ -77,10 +78,6 @@ struct FlowDef {
     std::vector<ReinforcementDef> reinforcements;
 };
 
-// What a company of the trap is there for (B5). Block holds the pass in the Ming rear; Press closes the ring and takes
-// its turn attacking; Bait gives ground toward the trap.
-enum class AiDuty : std::uint8_t { None, Bait, Block, Press };
-
 // A group that comes out of hiding when the trap springs, or after a delay. With mirror the battle's own dice decide
 // whether it comes from its written side or the opposite one.
 struct AmbushDef {
@@ -108,6 +105,8 @@ struct ReliefDef {
     float earliestSec = 0.f;
     float commanderMenBelow = 0.f;
     float armyMenBelow = 0.f;
+    // The share of the relief that has to get out again for the best grade.
+    float keep = 0.f;
 };
 
 // The battle in four acts (B4): press south, be surrounded, hold, break out. Replaces flow; a scenario has one or the
@@ -125,6 +124,8 @@ struct BreakoutDef {
     std::vector<AmbushDef> ambush;
     // The surrounded army is told to hold this long after the trap springs.
     float holdAfterSec = 0.f;
+    // How many companies of the ring attack at once.
+    int attackers = 0;
     RefillDef refill;
     ReliefDef relief;
 };
@@ -155,6 +156,9 @@ struct DifficultyDef {
     std::string nameKey;
     float enemyMorale = 0.f;
     float vanguardDelaySec = 0.f;
+    // The breakout battle: more or fewer companies attacking at once, and the relief later or sooner.
+    int attackers = 0;
+    float reliefDelaySec = 0.f;
 };
 
 struct ScenarioDef {

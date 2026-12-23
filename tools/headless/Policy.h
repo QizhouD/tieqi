@@ -9,7 +9,9 @@ namespace tq {
 
 // Raid charges the softest target, breaks away, re-forms, and charges again, then withdraws once the exit opens.
 // Wait does nothing until the exit opens, then withdraws.
-enum class PolicyKind { Passive, Scripted, Raid, Wait, Skirmish };
+// Breakout plays the breakout battle as its orders say: goes deep, holds in the basin, and leaves with the relief. Dash
+// leaves the moment the trap springs.
+enum class PolicyKind { Passive, Scripted, Raid, Wait, Skirmish, Breakout, Dash };
 
 const char *policyName(PolicyKind policy);
 

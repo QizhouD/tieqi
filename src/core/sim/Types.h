@@ -28,6 +28,10 @@ enum class RiderAct : std::uint8_t { None, Circle, Swing, Charge };
 // How blown the horses are. This is about breath, not training or good order.
 enum class Wind : std::uint8_t { Fresh, Winded, Tired, Exhausted };
 
+// What a company is there for in the breakout battle (B5). Bait gives ground toward the trap; Block holds the pass in
+// the Ming rear; Press closes the ring and takes its turn attacking.
+enum class AiDuty : std::uint8_t { None, Bait, Block, Press };
+
 struct Order {
     enum class Type : std::uint8_t { Hold, Move, Attack } type = Type::Hold;
     Vec2 point{};

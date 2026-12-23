@@ -18,7 +18,7 @@
     "breakout": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "refill", "relief"],
+      "required": ["basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "attackers", "refill", "relief"],
       "properties": {
         "basin": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
         "share": { "type": "number" },
@@ -41,6 +41,7 @@
           }
         },
         "hold_after_sec": { "type": "number" },
+        "attackers": { "type": "integer" },
         "refill": {
           "type": "object",
           "additionalProperties": false,
@@ -57,13 +58,14 @@
         "relief": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below"],
+          "required": ["spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below", "keep"],
           "properties": {
             "spawn_group": { "type": "string" },
             "at_sec": { "type": "number" },
             "earliest_sec": { "type": "number" },
             "commander_men_below": { "type": "number" },
-            "army_men_below": { "type": "number" }
+            "army_men_below": { "type": "number" },
+            "keep": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         }
       }

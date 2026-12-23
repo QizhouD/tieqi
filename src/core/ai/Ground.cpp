@@ -324,7 +324,9 @@ void Battle::holdPost(Unit &unit, std::span<const UnitId> ming, std::span<const 
         unit.post = choosePost(unit, unit.pos, kAiPostRadius, 0.f, kAiAnyReach, ming, japanese).value_or(unit.pos);
     }
     const float face = focus == nullptr ? unit.facing : bearing(unit.pos, focus->pos);
-    const bool pressing = !unit.vanguard || static_cast<float>(tick_) * kTickSeconds > scenario_.ai.vanguardHoldSec;
+    // Bait and blockers stay on their ground.
+    const bool pressing = unit.duty == AiDuty::None &&
+                          (!unit.vanguard || static_cast<float>(tick_) * kTickSeconds > scenario_.ai.vanguardHoldSec);
     const float standoff = standoffOf(typeOf(unit).ai);
     if (pressing && unit.stance != AiStance::Bound && distance(unit.pos, *unit.post) > kAiPostSlop) {
         // The line is moving up anyway, so dig in here instead of walking back.

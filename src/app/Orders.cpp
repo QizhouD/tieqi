@@ -1,5 +1,6 @@
 #include "app/Orders.h"
 
+#include "app/Fog.h"
 #include "app/Viewport.h"
 #include "core/rules/Constants.h"
 
@@ -222,7 +223,7 @@ UnitId pickUnit(const Battle &battle, float worldX, float worldY, float pixelsPe
     UnitId best = kNoUnit;
     float bestDistance = 0.f;
     for (const Unit &unit : battle.units()) {
-        if (unit.state == UnitState::Gone) {
+        if (unit.state == UnitState::Gone || !shown(unit)) {
             continue;
         }
         const Pose pose = interpolatedPose(unit, alpha);

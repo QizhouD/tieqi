@@ -68,8 +68,12 @@ bool parse(int argc, char **argv, Args &args) {
                 args.policy = tq::PolicyKind::Wait;
             } else if (value == "skirmish") {
                 args.policy = tq::PolicyKind::Skirmish;
+            } else if (value == "breakout") {
+                args.policy = tq::PolicyKind::Breakout;
+            } else if (value == "dash") {
+                args.policy = tq::PolicyKind::Dash;
             } else {
-                std::cerr << "policy must be passive, scripted, raid, wait, or skirmish\n";
+                std::cerr << "policy must be passive, scripted, raid, wait, skirmish, breakout, or dash\n";
                 return false;
             }
         } else if (flag == "--doctrine") {

@@ -1,5 +1,6 @@
 #include "app/SoldierLayer.h"
 
+#include "app/Fog.h"
 #include "app/Pieces.h"
 #include "core/math/Geometry.h"
 #include "core/rules/Constants.h"
@@ -16,6 +17,8 @@ constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kTickShow = kTickSeconds / kShowRate;
 // A column wheels no tighter than this (radians per metre), and takes up a turn over several ticks.
 constexpr float kSharpestBend = 0.045f;
+// A company takes this share of the way out of the mist, or back into it, each tick.
+constexpr float kFogEase = 0.25f;
 constexpr float kBendEase = 0.2f;
 // How fast a man and a horse turn, radians per battlefield second.
 constexpr float kTurnFoot = 2.6f;
@@ -1275,6 +1278,8 @@ void SoldierLayer::tick(const Battle &battle, std::span<const Event> events) {
             bend = std::clamp(angDiff(unit.facing, unit.prevFacing) / ridden, -kSharpestBend, kSharpestBend);
         }
         band.bend += (bend - band.bend) * kBendEase;
+        band.wasClear = band.clear;
+        band.clear = std::clamp(band.clear + (shown(unit) ? kFogEase : -kFogEase), 0.f, 1.f);
     }
     renumber(battle);
     const float dt = kTickSeconds / static_cast<float>(kSoldierSubsteps);
@@ -1325,7 +1330,13 @@ void SoldierLayer::layout(const Battle &battle, float alpha, std::vector<Soldier
     alpha = std::clamp(alpha, 0.f, 1.f);
     const auto wrap = [](float phase) { return phase - std::floor(phase); };
     for (const Man &man : men_) {
+        const Band &band = bands_[man.unit];
+        const float clear = band.wasClear + (band.clear - band.wasClear) * alpha;
+        if (clear <= 0.f) {
+            continue;
+        }
         SoldierPose pose;
+        pose.alpha = clear;
         pose.unit = man.unit;
         pose.pos = man.prev + (man.pos - man.prev) * alpha;
         pose.facing = man.prevFacing + angDiff(man.facing, man.prevFacing) * alpha;
@@ -1366,7 +1377,7 @@ UnitId SoldierLayer::pick(const Battle &battle, Vec2 world, float radius, float 
     UnitId best = kNoUnit;
     float bestDistance = radius;
     for (const Man &man : men_) {
-        if (battle.unit(man.unit).state == UnitState::Gone) {
+        if (battle.unit(man.unit).state == UnitState::Gone || !shown(battle.unit(man.unit))) {
             continue;
         }
         const float distance = length(man.prev + (man.pos - man.prev) * alpha - world);

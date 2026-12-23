@@ -34,6 +34,9 @@ struct BattleStats {
     int impacts = 0;
     float bestImpact = 0.f;
     float exitedMen = 0.f;
+    int exitedCompanies = 0;
+    // Of exitedMen, those of the relief column.
+    float exitedRelief = 0.f;
 };
 
 enum class BattleEnd : std::uint8_t { None, CommanderKilled, Withdrawn, CommanderFled, Routed, Swept };
@@ -77,6 +80,12 @@ class Battle {
     const UnitType &typeOf(const Unit &unit) const;
     int phase() const { return phase_; }
     bool exitOpen() const { return exitOpen_; }
+    // The breakout battle: whether the trap closed on an army that had ridden into it, and since when the act lasts.
+    bool lured() const { return lured_; }
+    float reliefMen() const { return reliefMen_; }
+    float phaseSeconds() const { return static_cast<float>(tick_ - phaseAt_) * kTickSeconds; }
+    // Whether the Ming can see a point, by the rules of fog. Always true without fog.
+    bool inSight(Vec2 point) const;
     Terrain terrainAt(Vec2 point) const;
     // The ground under a company as it stands.
     Ground groundOf(const Unit &unit) const;
@@ -121,6 +130,21 @@ class Battle {
     void advancePhase();
     void spawnGroup(const std::string &groupId);
     void checkVictory();
+    void advanceBreakout();
+    void springTrap(bool lured);
+    void spawnAmbush(const AmbushDef &ambush);
+    void refillRing();
+    void callRelief();
+    std::optional<Vec2> hiddenSpot(Vec2 near) const;
+    bool hidden(Vec2 point) const;
+    Vec2 mingCentre() const;
+    void enterPhase(int phase);
+    void breakoutVictory();
+    void finish(BattleEnd end, float saved, float rate, Grade grade);
+    // The share of the army that has left the field, the relief column not counted.
+    float broughtOut() const;
+    void fogStep();
+    void takeTurns(std::span<const UnitId> ming, std::span<const UnitId> japanese);
     int vanguardBroken() const;
     bool anyAlive(Side side) const;
     void moveUnit(Unit &unit);
@@ -180,6 +204,19 @@ class Battle {
     std::uint32_t phase2At_ = 0;
     std::uint32_t phase3At_ = 0;
     std::vector<bool> reinforcementArrived_;
+    // The breakout battle.
+    std::uint32_t phaseAt_ = 0;
+    std::uint32_t baitedTicks_ = 0;
+    std::uint32_t warnedAt_ = 0;
+    std::uint32_t trapAt_ = 0;
+    std::uint32_t refillAt_ = 0;
+    int refills_ = 0;
+    bool lured_ = false;
+    bool flipped_ = false;
+    std::vector<bool> ambushOut_;
+    std::vector<UnitId> reliefIds_;
+    float reliefMen_ = 0.f;
+    std::uint32_t reliefAt_ = 0;
 };
 
 bool canSplit(const Battle &battle, UnitId id);

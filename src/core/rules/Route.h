@@ -7,6 +7,9 @@
 
 namespace tq {
 
+// Whether the straight way passes within so many metres of the crest line of a ridge.
+bool ridgeCrossed(const RidgeDef &ridge, Vec2 from, Vec2 to, float within);
+
 // Whether the straight way passes within clear metres of steep ground.
 bool crossesSteep(const MapDef &map, Vec2 from, Vec2 to, float clear);
 

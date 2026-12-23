@@ -18,10 +18,12 @@ add_library(tq_core STATIC
     src/core/core.cpp
     src/core/sim/Rng.cpp
     src/core/sim/Battle.cpp
+    src/core/sim/Breakout.cpp
     src/core/ai/Ai.cpp
     src/core/ai/Ground.cpp
     src/core/ai/Mind.cpp
     src/core/ai/Riders.cpp
+    src/core/ai/Siege.cpp
     src/core/rules/Combat.cpp
     src/core/rules/Preview.cpp
     src/core/rules/Route.cpp)
@@ -63,6 +65,7 @@ add_executable(tieqi
     src/app/MapDetail.cpp
     src/app/MapView.cpp
     src/app/Minimap.cpp
+    src/app/Fog.cpp
     src/app/UnitView.cpp
     src/app/Orders.cpp
     src/app/Report.cpp
@@ -171,6 +174,7 @@ if(TQ_BUILD_TESTS)
         tests/app/figures.cpp
         src/app/MapDetail.cpp
         src/app/Minimap.cpp
+    src/app/Fog.cpp
         src/app/TextCache.cpp
         src/app/dev/Intent.cpp
         src/app/Launch.cpp

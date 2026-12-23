@@ -33,15 +33,18 @@ float segmentGap(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
 
 } // namespace
 
-bool crossesSteep(const MapDef &map, Vec2 from, Vec2 to, float clear) {
-    for (const RidgeDef &ridge : map.ridges) {
-        for (std::size_t i = 0; i + 1 < ridge.points.size(); ++i) {
-            if (segmentGap(from, to, ridge.points[i], ridge.points[i + 1]) < ridge.halfWidth + clear) {
-                return true;
-            }
+bool ridgeCrossed(const RidgeDef &ridge, Vec2 from, Vec2 to, float within) {
+    for (std::size_t i = 0; i + 1 < ridge.points.size(); ++i) {
+        if (segmentGap(from, to, ridge.points[i], ridge.points[i + 1]) < within) {
+            return true;
         }
     }
     return false;
+}
+
+bool crossesSteep(const MapDef &map, Vec2 from, Vec2 to, float clear) {
+    return std::any_of(map.ridges.begin(), map.ridges.end(),
+                       [&](const RidgeDef &ridge) { return ridgeCrossed(ridge, from, to, ridge.halfWidth + clear); });
 }
 
 RouteMap::RouteMap(const MapDef &map) {

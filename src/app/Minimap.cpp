@@ -1,5 +1,6 @@
 #include "app/Minimap.h"
 
+#include "app/Fog.h"
 #include "app/Pieces.h"
 
 #include <SFML/Graphics/CircleShape.hpp>
@@ -69,7 +70,7 @@ void Minimap::draw(sf::RenderTarget &target, const Battle &battle, const Zoom &z
 
     for (const Side side : {Side::Jp, Side::Ming}) {
         for (const Unit &unit : battle.units()) {
-            if (unit.state == UnitState::Gone || unit.side != side) {
+            if (unit.state == UnitState::Gone || !shown(unit) || unit.side != side) {
                 continue;
             }
             const Vec2 at = interpolatedPose(unit, alpha).pos;

@@ -21,6 +21,47 @@ inline constexpr float kRouteBrush = 16.f;
 inline constexpr float kRouteSteep = 9.f;
 inline constexpr float kRouteTurn = 22.f;
 inline constexpr float kRouteDrift = 60.f;
+// Fog (B3): a company is always seen from this close, heights in between or not. On a hill one sees farther by up to
+// this share. A company lost from view stays marked this long, and riders give up on it this close to where it was. A
+// ridge hides what is behind it unless the line of sight passes this far from its crest, as a share of its half width.
+inline constexpr float kSightNear = 160.f;
+inline constexpr float kSightHeight = 0.25f;
+inline constexpr float kSightLingerSec = 8.f;
+inline constexpr float kLostTargetMeters = 30.f;
+inline constexpr float kSightCrest = 0.5f;
+// The breakout battle (B4, B5). Fresh companies never appear this close to the Ming or in their sight, nor on top of
+// another company, and only companies this near the Ming count toward the cap.
+// The trap waits for the army at most this many times the linger time once the general is in the basin.
+inline constexpr float kLingerLongest = 3.f;
+inline constexpr float kHiddenMeters = 340.f;
+inline constexpr float kHiddenGap = 60.f;
+inline constexpr float kRingCount = 800.f;
+inline constexpr int kRingMost = 40;
+inline constexpr float kRefillFaster = 4.f;
+// What the coming of the relief is worth to the army, and costs the blockers.
+// The last act begins when the relief is this near the blockers, or this long after it has ridden in.
+inline constexpr float kReliefStrikes = 220.f;
+inline constexpr float kReliefLongest = 280.f;
+inline constexpr float kReliefCheer = 25.f;
+inline constexpr float kReliefDismay = 30.f;
+inline constexpr float kHavenMeters = 45.f;
+// The bait gives ground after this many of its companies have broken, and again after the second number.
+inline constexpr int kBaitFirst = 1;
+inline constexpr int kBaitLast = 4;
+inline constexpr float kBaitSpread = 160.f;
+// The ring: how far it stands off at first and in the end, how long it takes to close, and how much room companies in
+// it leave each other.
+inline constexpr float kPressFar = 380.f;
+inline constexpr float kPressNear = 180.f;
+inline constexpr float kPressGun = 150.f;
+inline constexpr float kPressCloseSec = 480.f;
+inline constexpr float kPressSlop = 25.f;
+inline constexpr float kPressGap = 110.f;
+inline constexpr float kPressSpread = 0.35f;
+// Turns at attacking: how long each company stays at it and then rests, and from how near.
+inline constexpr float kTurnSec = 96.f;
+inline constexpr float kTurnRestSec = 96.f;
+inline constexpr float kTurnReach = 480.f;
 // Going straight down a hill there is no loss of pace.
 inline constexpr float kTerrainDownhill = 1.f;
 inline constexpr float kTerrainRoad = 1.1f;

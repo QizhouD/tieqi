@@ -322,7 +322,8 @@ UnitType readUnit(const std::string &id, const Json &json, const std::string &po
 
 MapDef readMap(const Json &json, const std::string &pointer, const StringTable &zh, const Reader &reader) {
     requireObject(json, pointer, reader);
-    rejectUnknown(json, pointer, reader, {"width", "height", "paddies", "hills", "ridges", "road", "post_station", "labels"});
+    rejectUnknown(json, pointer, reader,
+                  {"width", "height", "paddies", "hills", "ridges", "road", "post_station", "labels"});
     MapDef map;
     map.width = static_cast<float>(fieldNumber(json, pointer, "width", reader));
     map.height = static_cast<float>(fieldNumber(json, pointer, "height", reader));
@@ -618,8 +619,8 @@ BreakoutDef readBreakout(const Json &json, const std::string &pointer, const Gam
                          const std::vector<SpawnGroup> &groups, const StringTable &zh, const Reader &reader) {
     requireObject(json, pointer, reader);
     rejectUnknown(json, pointer, reader,
-                  {"basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "refill",
-                   "relief"});
+                  {"basin", "share", "linger_sec", "latest_sec", "bait_line", "ambush", "hold_after_sec", "attackers",
+                   "refill", "relief"});
     const auto number = [&](const Json &from, const std::string &at, const char *key) {
         return static_cast<float>(fieldNumber(from, at, key, reader));
     };
@@ -663,6 +664,7 @@ BreakoutDef readBreakout(const Json &json, const std::string &pointer, const Gam
     breakout.latestSec = number(json, pointer, "latest_sec");
     breakout.baitLine = points(json, pointer, "bait_line");
     breakout.holdAfterSec = number(json, pointer, "hold_after_sec");
+    breakout.attackers = fieldInt(json, pointer, "attackers", reader);
 
     const Json *ambush = findField(json, pointer, "ambush", true, reader);
     if (!ambush->is_array() || ambush->empty()) {
@@ -719,12 +721,13 @@ BreakoutDef readBreakout(const Json &json, const std::string &pointer, const Gam
     const Json *relief = findField(json, pointer, "relief", true, reader);
     requireObject(*relief, reliefAt, reader);
     rejectUnknown(*relief, reliefAt, reader,
-                  {"spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below"});
+                  {"spawn_group", "at_sec", "earliest_sec", "commander_men_below", "army_men_below", "keep"});
     breakout.relief.spawnGroup = group(*relief, reliefAt, Side::Ming);
     breakout.relief.atSec = number(*relief, reliefAt, "at_sec");
     breakout.relief.earliestSec = number(*relief, reliefAt, "earliest_sec");
     breakout.relief.commanderMenBelow = number(*relief, reliefAt, "commander_men_below");
     breakout.relief.armyMenBelow = number(*relief, reliefAt, "army_men_below");
+    breakout.relief.keep = number(*relief, reliefAt, "keep");
     return breakout;
 }
 
@@ -829,7 +832,8 @@ std::vector<DifficultyDef> readDifficulties(const Json &json, const std::string 
         const std::string at = child(pointer, std::to_string(i));
         const Json &item = json[i];
         requireObject(item, at, reader);
-        rejectUnknown(item, at, reader, {"id", "name_key", "enemy_morale", "vanguard_delay_sec"});
+        rejectUnknown(item, at, reader,
+                      {"id", "name_key", "enemy_morale", "vanguard_delay_sec", "attackers", "relief_delay_sec"});
         DifficultyDef level;
         level.id = fieldString(item, at, "id", reader);
         if (!ids.insert(level.id).second) {
@@ -849,6 +853,10 @@ std::vector<DifficultyDef> readDifficulties(const Json &json, const std::string 
         };
         change("enemy_morale", level.enemyMorale);
         change("vanguard_delay_sec", level.vanguardDelaySec);
+        change("relief_delay_sec", level.reliefDelaySec);
+        float attackers = 0.f;
+        change("attackers", attackers);
+        level.attackers = static_cast<int>(std::lround(attackers));
         normal = normal || isNormal;
         levels.push_back(std::move(level));
     }

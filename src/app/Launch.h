@@ -12,7 +12,7 @@ namespace tq {
 enum class StartView : std::uint8_t { Opening, Overview };
 
 struct LaunchOptions {
-    std::string scenario = "byeokjegwan";
+    std::string scenario = "breakout";
     std::uint64_t seed = 1;
     std::optional<float> timeScale;
     // Empty: the saved choice, or normal for runs that must repeat (G3).

@@ -39,6 +39,8 @@
     { "id": "liaodong_left",   "type": "liaodong", "pos": [1110,1040], "facing_deg": 90,  "label_key": "unit.liaodong_left" },
     { "id": "liaodong_center", "type": "liaodong", "pos": [1200,1060], "facing_deg": 90,  "label_key": "unit.liaodong_center" },
     { "id": "liaodong_right",  "type": "liaodong", "pos": [1290,1040], "facing_deg": 90,  "label_key": "unit.liaodong_right" },
+    { "id": "zha_dashou",      "type": "liaodong", "pos": [1155,1130], "facing_deg": 90,  "label_key": "unit.zha_dashou" },
+    { "id": "zu_chengxun",     "type": "liaodong", "pos": [1245,1130], "facing_deg": 90,  "label_key": "unit.zu_chengxun" },
     { "id": "van_yari",        "type": "yari",     "pos": [1215,1500], "facing_deg": -90, "label_key": "unit.van_yari",        "vanguard": true },
     { "id": "van_teppo_left",  "type": "teppo",    "pos": [1090,1520], "facing_deg": -90, "label_key": "unit.van_teppo_left",  "vanguard": true },
     { "id": "van_teppo_right", "type": "teppo",    "pos": [1340,1520], "facing_deg": -90, "label_key": "unit.van_teppo_right", "vanguard": true },
@@ -49,11 +51,11 @@
   ],
   "groups": {
     "jp_block": { "facing_deg": 90, "rally_facing_deg": 90, "units": [
-      { "id": "hidekane_yari",    "type": "yari",    "spawn": [810,1330],  "rally": [1165,1300], "label_key": "unit.hidekane_yari" },
-      { "id": "hidekane_teppo",   "type": "teppo",   "spawn": [730,1310],  "rally": [1090,1290], "label_key": "unit.hidekane_teppo" },
-      { "id": "motoyasu_yari",    "type": "yari",    "spawn": [1590,1330], "rally": [1240,1300], "label_key": "unit.motoyasu_yari" },
-      { "id": "motoyasu_teppo",   "type": "teppo",   "spawn": [1670,1310], "rally": [1315,1290], "label_key": "unit.motoyasu_teppo" },
-      { "id": "tsukushi_samurai", "type": "samurai", "spawn": [890,1350],  "rally": [1200,1230], "label_key": "unit.tsukushi_samurai" }
+      { "id": "hidekane_yari",    "type": "yari",    "spawn": [950,1110],  "rally": [1155,1245], "label_key": "unit.hidekane_yari" },
+      { "id": "hidekane_teppo",   "type": "teppo",   "spawn": [870,1085],  "rally": [1075,1250], "label_key": "unit.hidekane_teppo" },
+      { "id": "motoyasu_yari",    "type": "yari",    "spawn": [1450,1110], "rally": [1245,1245], "label_key": "unit.motoyasu_yari" },
+      { "id": "motoyasu_teppo",   "type": "teppo",   "spawn": [1530,1085], "rally": [1325,1250], "label_key": "unit.motoyasu_teppo" },
+      { "id": "tsukushi_samurai", "type": "samurai", "spawn": [790,1070],  "rally": [1200,1180], "label_key": "unit.tsukushi_samurai" }
     ]},
     "jp_left": { "facing_deg": 0, "rally_facing_deg": 0, "units": [
       { "id": "inoue_samurai", "type": "samurai", "spawn": [440,2140], "rally": [900,1950], "label_key": "unit.inoue_samurai" },
@@ -74,35 +76,35 @@
       { "id": "main_samurai",     "type": "samurai",    "spawn": [1200,2960], "rally": [1200,2540], "label_key": "unit.main_samurai" }
     ]},
     "ming_yang": { "facing_deg": 90, "rally_facing_deg": 90, "units": [
-      { "id": "yang_left",  "type": "liaodong", "spawn": [1150,-40], "rally": [1160,760], "label_key": "unit.yang_left" },
-      { "id": "yang_right", "type": "liaodong", "spawn": [1250,-40], "rally": [1240,760], "label_key": "unit.yang_right" }
+      { "id": "yang_left",  "type": "liaodong", "spawn": [1150,-40], "rally": [1150,960], "label_key": "unit.yang_left" },
+      { "id": "yang_right", "type": "liaodong", "spawn": [1250,-40], "rally": [1250,960], "label_key": "unit.yang_right" }
     ]}
   },
   "breakout": {
-    "basin": [760,1640,880,900], "share": 0.5, "linger_sec": 40, "latest_sec": 3200,
+    "basin": [760,1640,880,900], "share": 0.5, "linger_sec": 80, "latest_sec": 2400,
     "bait_line": [[1200,2050],[1200,2350]],
     "ambush": [
       { "spawn_group": "jp_block", "duty": "block", "after_sec": 0,   "mirror": true },
-      { "spawn_group": "jp_left",  "duty": "press", "after_sec": 0,   "mirror": false },
-      { "spawn_group": "jp_right", "duty": "press", "after_sec": 60,  "mirror": false },
+      { "spawn_group": "jp_left",  "duty": "press", "after_sec": 0,   "mirror": true },
+      { "spawn_group": "jp_right", "duty": "press", "after_sec": 60,  "mirror": true },
       { "spawn_group": "jp_main",  "duty": "press", "after_sec": 30,  "mirror": false }
     ],
-    "hold_after_sec": 240,
+    "hold_after_sec": 240, "attackers": 2,
     "refill": {
       "every_sec": 72, "least_sec": 40, "cap": 24,
       "types": ["yari", "teppo", "samurai", "yari", "teppo"],
-      "spots": [[430,2140],[1970,2160],[1200,2930],[620,1340],[1790,1330],[760,2560],[1640,2560]],
+      "spots": [[430,2140],[1970,2160],[1200,2930],[620,1340],[1790,1330],[640,2520],[1760,2520],[330,1240],[2070,1230],[150,720],[2250,720]],
       "label_key": "unit.fresh_"
     },
-    "relief": { "spawn_group": "ming_yang", "at_sec": 960, "earliest_sec": 480, "commander_men_below": 0.7, "army_men_below": 0.6 }
+    "relief": { "spawn_group": "ming_yang", "at_sec": 340, "earliest_sec": 240, "commander_men_below": 0.7, "army_men_below": 0.6, "keep": 0.5 }
   },
   "fog": { "sight": 460 },
   "ai": { "doctrine": "terrain", "vanguard_hold_sec": 100000, "vanguard_trigger_dist": 200 },
-  "result": { "decisive_rate": 0.6, "decisive_enemy_broken": 0, "minor_rate": 0.35 },
+  "result": { "decisive_rate": 0.5, "decisive_enemy_broken": 0, "minor_rate": 0.3 },
   "difficulties": [
-    { "id": "easy",   "name_key": "difficulty.easy",   "enemy_morale": -8 },
+    { "id": "easy",   "name_key": "difficulty.easy",   "enemy_morale": -6, "attackers": -1 },
     { "id": "normal", "name_key": "difficulty.normal" },
-    { "id": "hard",   "name_key": "difficulty.hard",   "enemy_morale": 8 }
+    { "id": "hard",   "name_key": "difficulty.hard",   "enemy_morale": 4, "attackers": 1, "relief_delay_sec": 60 }
   ],
   "opening_view": { "zoom": 2.2, "focus": [1200, 1010] }
 }

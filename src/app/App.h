@@ -6,12 +6,13 @@
 #include "app/CombatFx.h"
 #include "app/Effects.h"
 #include "app/FigureSheet.h"
+#include "app/Fog.h"
 #include "app/Hud.h"
 #include "app/Languages.h"
 #include "app/Launch.h"
 #include "app/MapView.h"
-#include "app/Minimap.h"
 #include "app/MingFlags.h"
+#include "app/Minimap.h"
 #include "app/Orders.h"
 #include "app/ResourceManager.h"
 #include "app/SoldierAtlas.h"
@@ -91,6 +92,7 @@ class App {
     Window window_;
     MapView mapView_;
     Minimap minimap_;
+    FogView fog_;
     UnitView unitView_;
     SoldierAtlas soldierAtlas_;
     MingFlags mingFlags_;
